@@ -2,6 +2,8 @@
 // Writes directly to Supabase PostgREST with the publishable key (no accounts, no auth).
 
 const SESSION_KEY = 'pelisstart_stats_sid_v1';
+const GEO_KEY = 'pelisstart_geo_v1';
+const GEO_TTL_MS = 30 * 86400000;
 const DEDUPE_MS = 60 * 1000;
 
 let supaConfig = null; // { url, publishableKey }
@@ -112,6 +114,51 @@ function getDeviceInfo() {
   return deviceInfo;
 }
 
+// Anonymous geo-IP lookup (ipwho.is, free, no key). Cached 30 days per browser.
+let geoPromise = null;
+function getGeoInfo() {
+  if (!geoPromise) {
+    geoPromise = (async () => {
+      const empty = { country_code: '', country: '', region: '', city: '' };
+      try {
+        const cached = JSON.parse(localStorage.getItem(GEO_KEY) || 'null');
+        if (cached?.ts && Date.now() - cached.ts < GEO_TTL_MS && cached.country_code) {
+          return {
+            country_code: cached.country_code,
+            country: cached.country || '',
+            region: cached.region || '',
+            city: cached.city || '',
+          };
+        }
+      } catch { /* ignore */ }
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000);
+      try {
+        const res = await fetch('https://ipwho.is/', { signal: ctrl.signal });
+        const data = await res.json();
+        if (data?.success && data.country_code) {
+          const geo = {
+            country_code: sanitizeText(data.country_code, 4).toUpperCase(),
+            country: sanitizeText(data.country || '', 80),
+            region: sanitizeText(data.region || data.state || '', 80),
+            city: sanitizeText(data.city || '', 80),
+          };
+          try {
+            localStorage.setItem(GEO_KEY, JSON.stringify({ ...geo, ts: Date.now() }));
+          } catch { /* ignore */ }
+          return geo;
+        }
+      } catch { /* offline or blocked */ }
+      finally {
+        clearTimeout(timer);
+      }
+      return empty;
+    })();
+  }
+  return geoPromise;
+}
+
 function mediaFields(item) {
   return {
     media_id: sanitizeText(item?.id, 64),
@@ -133,18 +180,22 @@ export function trackEvent(eventType, fields = {}) {
   lastSentAt.set(key, now);
   if (lastSentAt.size > 300) lastSentAt.clear();
 
-  restInsert('web_events', {
-    session_id: getSessionId(),
-    event_type: eventType,
-    ...getDeviceInfo(),
-    media_id: sanitizeText(fields.media_id, 64),
-    media_type: sanitizeText(fields.media_type, 16),
-    title: sanitizeText(fields.title, 240),
-    query: sanitizeText(fields.query, 120),
-    provider: sanitizeText(fields.provider, 64),
-    section: sanitizeText(fields.section, 32),
-    meta: fields.meta && typeof fields.meta === 'object' ? fields.meta : {},
-  });
+  (async () => {
+    const geo = await getGeoInfo();
+    restInsert('web_events', {
+      session_id: getSessionId(),
+      event_type: eventType,
+      ...getDeviceInfo(),
+      ...geo,
+      media_id: sanitizeText(fields.media_id, 64),
+      media_type: sanitizeText(fields.media_type, 16),
+      title: sanitizeText(fields.title, 240),
+      query: sanitizeText(fields.query, 120),
+      provider: sanitizeText(fields.provider, 64),
+      section: sanitizeText(fields.section, 32),
+      meta: fields.meta && typeof fields.meta === 'object' ? fields.meta : {},
+    });
+  })();
 }
 
 export function trackPageView() {

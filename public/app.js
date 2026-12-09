@@ -210,6 +210,8 @@ import {
     adminTopBrowsers: document.getElementById('adminTopBrowsers'),
     adminTopOs: document.getElementById('adminTopOs'),
     adminTopLangs: document.getElementById('adminTopLangs'),
+    adminTopCountries: document.getElementById('adminTopCountries'),
+    adminTopCities: document.getElementById('adminTopCities'),
     adminWeeklyChart: document.getElementById('adminWeeklyChart'),
     adminTitleDetailPanel: document.getElementById('adminTitleDetailPanel'),
     adminTitleDetailName: document.getElementById('adminTitleDetailName'),
@@ -3214,6 +3216,8 @@ import {
         renderAdminStatList(dom.adminTopBrowsers, statRows(stats, 'browser:', 8), 'Sin datos');
         renderAdminStatList(dom.adminTopOs, statRows(stats, 'os:', 8), 'Sin datos');
         renderAdminStatList(dom.adminTopLangs, statRows(stats, 'lang:', 8), 'Sin datos');
+        renderAdminStatList(dom.adminTopCountries, statRows(stats, 'country:', 15), 'Sin datos');
+        renderAdminStatList(dom.adminTopCities, statRows(stats, 'city:', 15), 'Sin datos');
 
         renderAdminWeeklyChart(weekly);
         renderAdminStatList(dom.adminTopSearches, statRows(stats, 'search:', 12), 'Nadie ha buscado todavía');
@@ -3301,14 +3305,16 @@ import {
         }
         dom.adminEventsBody.innerHTML = events
           .map((ev) => {
+            const loc = [ev.city, ev.region, ev.country_code].filter(Boolean).join(', ');
             const detail =
               ev.query || ev.title || ev.provider || ev.section ||
               (ev.meta && Object.keys(ev.meta).length ? JSON.stringify(ev.meta).slice(0, 80) : '');
+            const detailText = loc ? `${loc} · ${detail}` : detail;
             const when = ev.created_at ? new Date(ev.created_at).toLocaleString('es-MX', { hour12: false }) : '';
             return `<tr>
               <td>${escapeHtml(when)}</td>
               <td class="ev-type">${escapeHtml(ADMIN_EVENT_LABELS[ev.event_type] || ev.event_type)}</td>
-              <td class="ev-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</td>
+              <td class="ev-detail" title="${escapeHtml(detailText)}">${escapeHtml(detailText)}</td>
               <td class="ev-session">${escapeHtml(String(ev.session_id || '').slice(0, 8))}</td>
             </tr>`;
           })

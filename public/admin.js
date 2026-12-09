@@ -109,7 +109,7 @@ export async function adminGetOverview() {
     sb.from('web_stats').select('stat_key,event_type,label,count,last_seen_at').order('count', { ascending: false }).limit(500),
     sb.from('web_stats')
       .select('stat_key,event_type,label,count,last_seen_at')
-      .or('stat_key.like.device:*,stat_key.like.browser:*,stat_key.like.os:*,stat_key.like.lang:*')
+      .or('stat_key.like.device:*,stat_key.like.browser:*,stat_key.like.os:*,stat_key.like.lang:*,stat_key.like.country:*,stat_key.like.city:*')
       .order('count', { ascending: false })
       .limit(200),
     sb.from('media_play_stats').select('media_id,title,total_plays,last_played_at').order('total_plays', { ascending: false }).limit(10),
@@ -131,7 +131,7 @@ export async function adminListEvents({ eventType = '', limit = 100, days = 0 } 
   const sb = await requireAdmin();
   let q = sb
     .from('web_events')
-    .select('id,session_id,event_type,media_id,media_type,title,query,provider,section,meta,created_at')
+    .select('id,session_id,event_type,media_id,media_type,title,query,provider,section,device_type,browser,os,country_code,country,region,city,meta,created_at')
     .order('created_at', { ascending: false })
     .limit(Math.min(500, Math.max(1, limit)));
   if (eventType) q = q.eq('event_type', eventType);

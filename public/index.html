@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es" class="dark">
 
 <head>
@@ -61,6 +61,15 @@
           title="Calendario de Adviento de películas navideñas">
           <span class="advent-pill-icon" aria-hidden="true">🎁</span>
           <span class="advent-pill-label">Adviento</span>
+        </button>
+
+        <button id="adminBtn" class="admin-pill-btn" type="button" title="Panel de estadísticas"
+          aria-label="Panel de estadísticas">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round" />
+          </svg>
+          <span class="admin-pill-label">Stats</span>
         </button>
 
         <!-- Hamburger Menu Button (Categorías + Navegación móvil) -->
@@ -266,6 +275,39 @@
         </div>
       </div>
 
+      <!-- Responsive Video Frame (Directamente arriba) -->
+      <div id="playerViewport" class="player-viewport">
+        <iframe id="embedIframe" src="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+          referrerpolicy="origin"></iframe>
+      </div>
+
+      <!-- Live PlayLatinSRC Telemetry Bar -->
+      <div id="playerTelemetry" class="player-telemetry hidden">
+        <span id="telemetryState" class="telemetry-pill">Reproductor conectado</span>
+        <span id="telemetrySource" class="telemetry-text"></span>
+        <span id="telemetryTime" class="telemetry-time"></span>
+      </div>
+
+      <!-- Series Quick Episode Nav Bar (External) -->
+      <div id="seriesQuickNav" class="series-quick-nav hidden">
+        <button id="prevEpBtn" class="btn btn-glass btn-sm" type="button">◀ Ep. Anterior</button>
+        <span id="currentEpLabel" class="current-ep-label">Temp 1 · Ep 1</span>
+        <button id="nextEpBtn" class="btn btn-glass btn-sm" type="button">Ep. Siguiente ▶</button>
+      </div>
+
+      <!-- Series Season & Episode Selector (TVmaze / Cinemeta / TMDB / Fallback) -->
+      <div id="seriesEpisodesPanel" class="episodes-panel hidden">
+        <div class="episodes-header">
+          <div class="episodes-title-wrap">
+            <h3>Episodios</h3>
+            <span id="episodesSourceBadge" class="imdb-tag"></span>
+            <span class="ad-free-tag">🛡️ Sin anuncios</span>
+          </div>
+          <div id="seasonTabs" class="season-tabs"></div>
+        </div>
+        <div id="episodesGrid" class="episodes-grid"></div>
+      </div>
+
       <!-- Player Toolbar (Embed API, Language, Mode, Season/Episode, Server) -->
       <div class="player-controls-bar">
         <div class="control-group">
@@ -301,31 +343,6 @@
 
           <button id="applyCustomBtn" class="btn btn-accent btn-sm hidden" type="button">Aplicar</button>
         </div>
-      </div>
-
-      <!-- Responsive Video Frame -->
-      <div id="playerViewport" class="player-viewport">
-        <iframe id="embedIframe" src="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          referrerpolicy="origin"></iframe>
-      </div>
-
-      <!-- Live PlayLatinSRC Telemetry Bar -->
-      <div id="playerTelemetry" class="player-telemetry hidden">
-        <span id="telemetryState" class="telemetry-pill">Reproductor conectado</span>
-        <span id="telemetrySource" class="telemetry-text"></span>
-        <span id="telemetryTime" class="telemetry-time"></span>
-      </div>
-
-      <!-- Series Season & Episode Selector (TVmaze / Cinemeta / TMDB) -->
-      <div id="seriesEpisodesPanel" class="episodes-panel hidden">
-        <div class="episodes-header">
-          <div class="episodes-title-wrap">
-            <h3>Episodios</h3>
-            <span id="episodesSourceBadge" class="imdb-tag"></span>
-          </div>
-          <div id="seasonTabs" class="season-tabs"></div>
-        </div>
-        <div id="episodesGrid" class="episodes-grid"></div>
       </div>
 
       <!-- Details Footer -->
@@ -436,6 +453,66 @@
             <button id="saveApisBtn" class="btn btn-play btn-sm" type="submit">Guardar y aplicar</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome / Advent Calendar Intro Modal (primera visita y recordatorio navideño) -->
+  <div id="welcomeModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle">
+    <div class="modal-backdrop" id="welcomeModalBackdrop"></div>
+    <div class="modal-shell welcome-modal-shell">
+      <div class="modal-holiday-bar" aria-hidden="true"></div>
+      <div class="modal-topbar welcome-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Edición Navideña ❄️</span>
+          <h2 id="welcomeModalTitle">🎄 ¡Bienvenido a PelisStart!</h2>
+        </div>
+        <button id="closeWelcomeModalBtn" class="close-btn" type="button" aria-label="Cerrar bienvenida">&times;</button>
+      </div>
+
+      <div class="welcome-body">
+        <div class="welcome-hero" aria-hidden="true">
+          <span class="welcome-emoji">🎁</span>
+          <span class="welcome-emoji">🎄</span>
+          <span class="welcome-emoji">❄️</span>
+          <span class="welcome-emoji">⭐</span>
+          <span class="welcome-emoji">🔔</span>
+        </div>
+
+        <p class="welcome-lead">
+          Estamos en <strong>Edición Navideña</strong>: cada día de diciembre se abre una nueva puerta del
+          <strong>Calendario de Adviento</strong> con una película sorpresa.
+        </p>
+
+        <ul class="welcome-features">
+          <li>
+            <span class="welcome-feature-icon">🎁</span>
+            <span><strong>Un regalo al día:</strong> del 1 al 24 de diciembre se desbloquea una película nueva en el calendario.</span>
+          </li>
+          <li>
+            <span class="welcome-feature-icon">🔒</span>
+            <span><strong>Se abre en su fecha:</strong> cada casilla solo se puede abrir el día que le corresponde. ¡No hagas trampa!</span>
+          </li>
+          <li>
+            <span class="welcome-feature-icon">🏆</span>
+            <span><strong>Premio final:</strong> completa el día 24 (o las 24 películas) y disfruta la celebración navideña con fuegos artificiales.</span>
+          </li>
+          <li>
+            <span class="welcome-feature-icon">❤️</span>
+            <span><strong>Tu progreso se guarda:</strong> lo que abras y lo que veas queda registrado en tu navegador, sin cuentas ni registros.</span>
+          </li>
+        </ul>
+
+        <p class="welcome-hint" id="welcomeAdventHint">
+          Toca el botón <strong>🎁 Adviento</strong> en la barra superior cuando quieras ver el calendario.
+        </p>
+
+        <div class="welcome-actions">
+          <button id="welcomeOpenAdventBtn" class="btn btn-play snow-capped-btn" type="button">
+            <span>🎄 Abrir Calendario de Adviento</span>
+          </button>
+          <button id="welcomeDismissBtn" class="btn btn-glass" type="button">Entendido, explorar</button>
+        </div>
       </div>
     </div>
   </div>
@@ -790,6 +867,141 @@
         <button id="christmasFinaleCloseBtn" class="btn btn-glass" type="button">
           <span>Seguir en el calendario</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Superadmin Stats Modal -->
+  <div id="adminModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+    <div class="modal-backdrop" id="adminModalBackdrop"></div>
+    <div class="modal-shell admin-modal-shell">
+      <div class="modal-holiday-bar" aria-hidden="true"></div>
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Superadmin</span>
+          <h2 id="adminModalTitle">Estadísticas de PelisStart</h2>
+        </div>
+        <button id="closeAdminModalBtn" class="close-btn" type="button" aria-label="Cerrar panel">&times;</button>
+      </div>
+
+      <!-- Login gate -->
+      <div id="adminLoginView" class="admin-modal-body">
+        <form id="adminLoginForm" class="admin-login-form">
+          <p class="admin-note">Ingresa con una cuenta de administrador para ver las métricas de uso.</p>
+          <input id="adminEmailInput" type="email" placeholder="Correo" autocomplete="username" required />
+          <input id="adminPasswordInput" type="password" placeholder="Contraseña" autocomplete="current-password"
+            required />
+          <button id="adminLoginBtn" class="btn btn-play btn-sm" type="submit">Entrar</button>
+          <div id="adminLoginFeedback" class="admin-feedback hidden"></div>
+        </form>
+      </div>
+
+      <!-- Dashboard -->
+      <div id="adminDashboardView" class="admin-modal-body hidden">
+        <div class="admin-kpi-grid">
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiEvents">—</span><span
+              class="admin-kpi-lbl">Eventos hoy</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiSessions">—</span><span
+              class="admin-kpi-lbl">Sesiones únicas hoy</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiPlays">—</span><span
+              class="admin-kpi-lbl">Reproducciones hoy</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiSearches">—</span><span
+              class="admin-kpi-lbl">Búsquedas hoy</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiTopSearch">—</span><span
+              class="admin-kpi-lbl">Búsqueda top</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiTopMedia">—</span><span
+              class="admin-kpi-lbl">Título top</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiUsers7d">—</span><span
+              class="admin-kpi-lbl">Usuarios únicos (7d)</span></div>
+        </div>
+
+        <section class="admin-panel">
+          <h3>Actividad últimos 7 días</h3>
+          <div id="adminWeeklyChart" class="admin-weekly-chart"></div>
+        </section>
+
+        <section class="admin-panel admin-title-detail hidden" id="adminTitleDetailPanel">
+          <div class="admin-panel-head">
+            <h3 id="adminTitleDetailName">Detalle del título</h3>
+            <button id="adminTitleDetailClose" class="btn btn-glass btn-sm" type="button">Cerrar</button>
+          </div>
+          <div id="adminTitleDetailBody" class="admin-title-detail-body"></div>
+        </section>
+
+        <div class="admin-cols">
+          <section class="admin-panel">
+            <h3>Dispositivos</h3>
+            <ol id="adminTopDevices" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Navegadores</h3>
+            <ol id="adminTopBrowsers" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Sistemas operativos</h3>
+            <ol id="adminTopOs" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Idiomas / zonas</h3>
+            <ol id="adminTopLangs" class="admin-stat-list"></ol>
+          </section>
+        </div>
+
+        <div class="admin-cols">
+          <section class="admin-panel">
+            <h3>Búsquedas más populares</h3>
+            <ol id="adminTopSearches" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Títulos más vistos</h3>
+            <ol id="adminTopMedia" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Proveedores más usados</h3>
+            <ol id="adminTopProviders" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Visitas por día</h3>
+            <ol id="adminDailyVisits" class="admin-stat-list"></ol>
+          </section>
+        </div>
+
+        <section class="admin-panel">
+          <div class="admin-panel-head">
+            <h3>Eventos recientes</h3>
+            <div class="admin-panel-actions">
+              <select id="adminEventTypeFilter" class="admin-select">
+                <option value="">Todos los tipos</option>
+                <option value="page_view">Visitas</option>
+                <option value="search">Búsquedas</option>
+                <option value="media_view">Vistas de título</option>
+                <option value="provider_select">Cambio de proveedor</option>
+                <option value="play">Reproducciones</option>
+                <option value="section_view">Secciones</option>
+                <option value="advent_open">Adviento</option>
+              </select>
+              <button id="adminRefreshBtn" class="btn btn-glass btn-sm" type="button">Actualizar</button>
+            </div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Tipo</th>
+                  <th>Detalle</th>
+                  <th>Sesión</th>
+                </tr>
+              </thead>
+              <tbody id="adminEventsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="admin-panel-foot">
+          <span id="adminUserEmail"></span>
+          <button id="adminLogoutBtn" class="btn btn-glass btn-sm" type="button">Cerrar sesión</button>
+        </div>
       </div>
     </div>
   </div>

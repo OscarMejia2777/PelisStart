@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "PelisStart",
+    "slug": "pelisstart",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070b14",
+    "primaryColor": "#070b14",
+    "splash": {
+      "image": "./assets/brand-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070b14"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.pelisstart.app",
+      "backgroundColor": "#070b14",
+      "splash": {
+        "image": "./assets/brand-logo.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#070b14"
+      },
+      "adaptiveIcon": {
+        "backgroundColor": "#070b14",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "plugins": [
+      "expo-image",
+      "expo-video",
+      "expo-splash-screen"
+    ],
+    "extra": {
+      "apiUrl": "http://localhost:8124"
+    }
+  }
+}

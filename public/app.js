@@ -1,27 +1,26 @@
 import { CATALOG, CATEGORIES, ADVENT_CALENDAR } from './catalog.js';
 import {
-  initSupabaseSync,
-  isSupabaseEnabled,
-  authFetch,
-  signInWithEmail,
-  signUpWithEmail,
-  signOutAccount,
-  updateUserProfile,
-  syncAndHydrateCloudData,
-  cloudSetFavorite,
-  cloudUpsertHistory,
-  cloudUpdateProgress,
-  cloudMarkAdventDay,
-  cloudResetAdventYear,
-  recordGlobalPlayEvent,
-  fetchGlobalTopPlayed,
-  adminListUsers,
-  adminCreateUser,
-  adminUpdateUser,
-  adminDeleteUser,
-  adminListSubscriptionRequests,
-  adminActivateSubscriptionRequest,
-} from './supabase-sync.js';
+  initStats,
+  trackEvent,
+  trackSectionView,
+  trackSearch,
+  trackMediaView,
+  trackProviderSelect,
+  recordPlayEvent,
+  fetchTopPlayed,
+} from './stats.js';
+import {
+  initAdminAuth,
+  getAdminState,
+  adminSignIn,
+  adminSignOut,
+  adminGetOverview,
+  adminGetTodayActivity,
+  adminGetWeeklyActivity,
+  adminGetUniqueSessions,
+  adminGetTitleStats,
+  adminListEvents,
+} from './admin.js';
 
 (() => {
   'use strict';
@@ -35,6 +34,7 @@ import {
     source: 'pelisstart_source_v1',
     provider: 'pelisstart_provider_v1',
     advent: 'pelisstart_advent_v1',
+    welcomeSeen: 'pelisstart_welcome_seen_v1',
   };
 
   const state = {
@@ -52,14 +52,6 @@ import {
     watchedEpisodes: loadJson(STORAGE_KEYS.watchedEps, {}),
     openedAdventDays: new Set(loadJson(STORAGE_KEYS.advent, [])),
     topPlayedItems: [],
-    user: null,
-    userProfile: null,
-    authResolved: false,
-    appDataLoaded: false,
-    authMode: 'login',
-    adminUsers: [],
-    adminFilter: '',
-    adminSubscriptionRequests: [],
     customItemsById: new Map(),
     discoverItems: [],
     discoverSources: [],
@@ -154,6 +146,10 @@ import {
     telemetrySource: document.getElementById('telemetrySource'),
     telemetryTime: document.getElementById('telemetryTime'),
     seriesEpisodesPanel: document.getElementById('seriesEpisodesPanel'),
+    seriesQuickNav: document.getElementById('seriesQuickNav'),
+    prevEpBtn: document.getElementById('prevEpBtn'),
+    nextEpBtn: document.getElementById('nextEpBtn'),
+    currentEpLabel: document.getElementById('currentEpLabel'),
     episodesSourceBadge: document.getElementById('episodesSourceBadge'),
     seasonTabs: document.getElementById('seasonTabs'),
     episodesGrid: document.getElementById('episodesGrid'),
@@ -179,6 +175,11 @@ import {
     testApisBtn: document.getElementById('testApisBtn'),
 
     adventBtn: document.getElementById('adventBtn'),
+    welcomeModal: document.getElementById('welcomeModal'),
+    welcomeModalBackdrop: document.getElementById('welcomeModalBackdrop'),
+    closeWelcomeModalBtn: document.getElementById('closeWelcomeModalBtn'),
+    welcomeOpenAdventBtn: document.getElementById('welcomeOpenAdventBtn'),
+    welcomeDismissBtn: document.getElementById('welcomeDismissBtn'),
     adventModal: document.getElementById('adventModal'),
     adventModalBackdrop: document.getElementById('adventModalBackdrop'),
     closeAdventModalBtn: document.getElementById('closeAdventModalBtn'),
@@ -187,71 +188,43 @@ import {
     adventRevealAllBtn: document.getElementById('adventRevealAllBtn'),
     adventResetBtn: document.getElementById('adventResetBtn'),
 
-    accountBtn: document.getElementById('accountBtn'),
-    accountAvatarBadge: document.getElementById('accountAvatarBadge'),
-    accountBtnLabel: document.getElementById('accountBtnLabel'),
-    mobileAccountBtn: document.getElementById('mobileAccountBtn'),
-
-    accessGate: document.getElementById('accessGate'),
-    accessGateChecking: document.getElementById('accessGateChecking'),
-    accessGateBlocked: document.getElementById('accessGateBlocked'),
-    blockedLogoutBtn: document.getElementById('blockedLogoutBtn'),
-
-    superAdminBtn: document.getElementById('superAdminBtn'),
-    mobileSuperAdminBtn: document.getElementById('mobileSuperAdminBtn'),
-    profileGoAdminBtn: document.getElementById('profileGoAdminBtn'),
-    superAdminModal: document.getElementById('superAdminModal'),
-    superAdminBackdrop: document.getElementById('superAdminBackdrop'),
-    closeSuperAdminBtn: document.getElementById('closeSuperAdminBtn'),
+    adminBtn: document.getElementById('adminBtn'),
+    adminModal: document.getElementById('adminModal'),
+    adminModalBackdrop: document.getElementById('adminModalBackdrop'),
+    closeAdminModalBtn: document.getElementById('closeAdminModalBtn'),
+    adminLoginView: document.getElementById('adminLoginView'),
+    adminDashboardView: document.getElementById('adminDashboardView'),
+    adminLoginForm: document.getElementById('adminLoginForm'),
+    adminEmailInput: document.getElementById('adminEmailInput'),
+    adminPasswordInput: document.getElementById('adminPasswordInput'),
+    adminLoginBtn: document.getElementById('adminLoginBtn'),
+    adminLoginFeedback: document.getElementById('adminLoginFeedback'),
+    adminKpiEvents: document.getElementById('adminKpiEvents'),
+    adminKpiSessions: document.getElementById('adminKpiSessions'),
+    adminKpiPlays: document.getElementById('adminKpiPlays'),
+    adminKpiSearches: document.getElementById('adminKpiSearches'),
+    adminKpiTopSearch: document.getElementById('adminKpiTopSearch'),
+    adminKpiTopMedia: document.getElementById('adminKpiTopMedia'),
+    adminKpiUsers7d: document.getElementById('adminKpiUsers7d'),
+    adminTopDevices: document.getElementById('adminTopDevices'),
+    adminTopBrowsers: document.getElementById('adminTopBrowsers'),
+    adminTopOs: document.getElementById('adminTopOs'),
+    adminTopLangs: document.getElementById('adminTopLangs'),
+    adminWeeklyChart: document.getElementById('adminWeeklyChart'),
+    adminTitleDetailPanel: document.getElementById('adminTitleDetailPanel'),
+    adminTitleDetailName: document.getElementById('adminTitleDetailName'),
+    adminTitleDetailBody: document.getElementById('adminTitleDetailBody'),
+    adminTitleDetailClose: document.getElementById('adminTitleDetailClose'),
+    adminTopSearches: document.getElementById('adminTopSearches'),
+    adminTopMedia: document.getElementById('adminTopMedia'),
+    adminTopProviders: document.getElementById('adminTopProviders'),
+    adminDailyVisits: document.getElementById('adminDailyVisits'),
+    adminEventTypeFilter: document.getElementById('adminEventTypeFilter'),
     adminRefreshBtn: document.getElementById('adminRefreshBtn'),
-    adminTotalUsers: document.getElementById('adminTotalUsers'),
-    adminActiveUsers: document.getElementById('adminActiveUsers'),
-    adminBlockedUsers: document.getElementById('adminBlockedUsers'),
-    adminSuperCount: document.getElementById('adminSuperCount'),
-    adminServiceNote: document.getElementById('adminServiceNote'),
-    adminCreateUserForm: document.getElementById('adminCreateUserForm'),
-    adminNewEmail: document.getElementById('adminNewEmail'),
-    adminNewPassword: document.getElementById('adminNewPassword'),
-    adminNewName: document.getElementById('adminNewName'),
-    adminNewRole: document.getElementById('adminNewRole'),
-    adminCreateSubmitBtn: document.getElementById('adminCreateSubmitBtn'),
-    adminCreateFeedback: document.getElementById('adminCreateFeedback'),
-    adminSearchInput: document.getElementById('adminSearchInput'),
-    adminUsersList: document.getElementById('adminUsersList'),
-    adminPendingCount: document.getElementById('adminPendingCount'),
-    adminRequestsList: document.getElementById('adminRequestsList'),
+    adminEventsBody: document.getElementById('adminEventsBody'),
+    adminUserEmail: document.getElementById('adminUserEmail'),
+    adminLogoutBtn: document.getElementById('adminLogoutBtn'),
 
-    authModal: document.getElementById('authModal'),
-    authModalBackdrop: document.getElementById('authModalBackdrop'),
-    closeAuthModalBtn: document.getElementById('closeAuthModalBtn'),
-    authTabLogin: document.getElementById('authTabLogin'),
-    authTabSignup: document.getElementById('authTabSignup'),
-    authSignupNote: document.getElementById('authSignupNote'),
-    authForm: document.getElementById('authForm'),
-    authNameField: document.getElementById('authNameField'),
-    authNameInput: document.getElementById('authNameInput'),
-    authEmailInput: document.getElementById('authEmailInput'),
-    authPasswordInput: document.getElementById('authPasswordInput'),
-    authFeedback: document.getElementById('authFeedback'),
-    authGuestBtn: document.getElementById('authGuestBtn'),
-    authSubmitBtn: document.getElementById('authSubmitBtn'),
-
-    profileModal: document.getElementById('profileModal'),
-    profileModalBackdrop: document.getElementById('profileModalBackdrop'),
-    closeProfileModalBtn: document.getElementById('closeProfileModalBtn'),
-    profileBigAvatar: document.getElementById('profileBigAvatar'),
-    profileDisplayName: document.getElementById('profileDisplayName'),
-    profileEmail: document.getElementById('profileEmail'),
-    statWatchedCount: document.getElementById('statWatchedCount'),
-    statFavCount: document.getElementById('statFavCount'),
-    statAdventCount: document.getElementById('statAdventCount'),
-    profileForm: document.getElementById('profileForm'),
-    profileNameInput: document.getElementById('profileNameInput'),
-    profileProviderSelect: document.getElementById('profileProviderSelect'),
-    profileGoFavBtn: document.getElementById('profileGoFavBtn'),
-    profileGoAdventBtn: document.getElementById('profileGoAdventBtn'),
-    profileFeedback: document.getElementById('profileFeedback'),
-    profileLogoutBtn: document.getElementById('profileLogoutBtn'),
   };
 
   function loadJson(key, fallback) {
@@ -327,9 +300,6 @@ import {
       added = true;
     }
     saveJson(STORAGE_KEYS.favorites, Array.from(state.favorites));
-    if (resolved) {
-      cloudSetFavorite(resolved, added);
-    }
     updateFavBadge();
     renderHero();
     if (state.modal.item && state.modal.item.id === id) {
@@ -389,18 +359,9 @@ import {
     state.history = filtered.slice(0, 24);
     saveJson(STORAGE_KEYS.history, state.history);
 
-    const prog = state.progress[item.id];
-    cloudUpsertHistory(item, {
-      season,
-      episode,
-      watchedEpisodes: watchedEps,
-      progressSeconds: prog?.time || 0,
-      durationSeconds: prog?.duration || 0,
-      incrementPlay: opts.incrementPlay !== false,
-    });
-
     const epTag = item.type === 'serial' ? `S${season}E${episode}` : 'movie';
-    recordGlobalPlayEvent(item, epTag).then((logged) => {
+    const provider = state.modal?.provider || state.defaultProvider || '';
+    recordPlayEvent(item, epTag, provider).then((logged) => {
       if (logged) setTimeout(() => loadTopPlayedFeed(false), 700);
     });
   }
@@ -415,7 +376,6 @@ import {
       updatedAt: Date.now(),
     };
     saveJson(STORAGE_KEYS.progress, state.progress);
-    cloudUpdateProgress(id, floorTime, floorDur);
   }
 
   /* ==================== Hero Spotlight ==================== */
@@ -1021,7 +981,7 @@ import {
         source: state.sourceFilter,
         page: String(state.page),
       });
-      const res = await authFetch(`/api/discover?${params.toString()}`);
+      const res = await fetch(`/api/discover?${params.toString()}`);
       const data = await res.json();
       if (data) {
         state.discoverSearchOnly = Boolean(data.searchOnly);
@@ -1055,10 +1015,11 @@ import {
 
     const reqId = ++searchReqCounter;
     state.isSearchingRemote = true;
+    trackSearch(trimmed);
     renderCatalog();
 
     try {
-      const res = await authFetch(
+      const res = await fetch(
         `/api/search?q=${encodeURIComponent(trimmed)}&source=${encodeURIComponent(state.sourceFilter)}`
       );
       if (reqId !== searchReqCounter) return;
@@ -1080,7 +1041,7 @@ import {
   /* ==================== Player Modal & Enrichment ==================== */
   async function loadProviders() {
     try {
-      const res = await authFetch('/api/providers');
+      const res = await fetch('/api/providers');
       const data = await res.json();
       if (data && Array.isArray(data.providers)) {
         state.providers = data.providers;
@@ -1093,10 +1054,6 @@ import {
         }
         dom.providerSelect.innerHTML = options.join('');
         if (state.defaultProvider) dom.providerSelect.value = state.defaultProvider;
-        if (dom.profileProviderSelect) {
-          dom.profileProviderSelect.innerHTML = options.join('');
-          if (state.defaultProvider) dom.profileProviderSelect.value = state.defaultProvider;
-        }
       }
     } catch {
       // Keep default Automático option
@@ -1187,13 +1144,15 @@ import {
     if (state.modal.mode !== 'download') {
       dom.embedIframe.style.minHeight = '';
     }
+    // Sandbox anti-anuncios estricto (estilo Brave): bloquea window.open, popups y redirecciones del marco principal
+    dom.embedIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
     const url = buildEmbedUrl();
     dom.embedIframe.src = url;
   }
 
   async function enrichModalMeta(item) {
     try {
-      const res = await authFetch(`/api/meta?type=${encodeURIComponent(item.type)}&id=${encodeURIComponent(item.id)}`);
+      const res = await fetch(`/api/meta?type=${encodeURIComponent(item.type)}&id=${encodeURIComponent(item.id)}`);
       const data = await res.json();
       const meta = data?.meta;
       if (!meta || !state.modal.item || state.modal.item.id !== item.id) return;
@@ -1247,15 +1206,32 @@ import {
     }
   }
 
+  function updateQuickEpNav() {
+    if (!dom.currentEpLabel) return;
+    const s = state.modal.season || 1;
+    const e = state.modal.episode || 1;
+    dom.currentEpLabel.textContent = `Temp ${s} · Ep ${e}`;
+    if (dom.prevEpBtn) {
+      dom.prevEpBtn.disabled = e <= 1 && s <= 1;
+      dom.prevEpBtn.style.opacity = e <= 1 && s <= 1 ? '0.45' : '1';
+    }
+  }
+
   async function loadSeriesEpisodes(item) {
+    if (dom.seriesQuickNav) dom.seriesQuickNav.classList.add('hidden');
     dom.seriesEpisodesPanel.classList.add('hidden');
     if (item.type !== 'serial') return;
 
+    if (dom.seriesQuickNav) {
+      dom.seriesQuickNav.classList.remove('hidden');
+      updateQuickEpNav();
+    }
+
     try {
-      const res = await authFetch(`/api/episodes?id=${encodeURIComponent(item.id)}`);
+      const res = await fetch(`/api/episodes?id=${encodeURIComponent(item.id)}`);
       const data = await res.json();
       if (!state.modal.item || state.modal.item.id !== item.id) return;
-      if (!data?.seasons?.length) return;
+      if (!data?.seasons?.length) throw new Error('No seasons');
 
       state.modal.episodesData = data;
       state.modal.activeSeason = data.seasons[0];
@@ -1263,7 +1239,14 @@ import {
       renderSeriesEpisodes();
       dom.seriesEpisodesPanel.classList.remove('hidden');
     } catch {
-      // Optional episode guide
+      // Fallback: selector numérico externo de episodios (1 a 24)
+      state.modal.episodesData = {
+        seasons: [1, 2, 3, 4, 5],
+        episodesBySeason: {}
+      };
+      dom.episodesSourceBadge.textContent = 'Selector rápido';
+      renderSeriesEpisodes();
+      dom.seriesEpisodesPanel.classList.remove('hidden');
     }
   }
 
@@ -1282,6 +1265,33 @@ import {
     const watchedList = state.modal.item && Array.isArray(state.watchedEpisodes[state.modal.item.id])
       ? state.watchedEpisodes[state.modal.item.id]
       : [];
+
+    if (!eps.length) {
+      const s = state.modal.activeSeason || 1;
+      dom.episodesGrid.innerHTML = `
+        <div class="quick-ep-grid-wrap">
+          <p class="quick-ep-help">Toca cualquier episodio para reproducirlo directamente sin menús internos:</p>
+          <div class="quick-ep-grid">
+            ${Array.from({ length: 24 }, (_, i) => i + 1)
+              .map((epNum) => {
+                const isCurrent =
+                  state.modal.episodeSelected &&
+                  Number(state.modal.season) === s &&
+                  Number(state.modal.episode) === epNum;
+                const isWatched = watchedList.includes(`${s}x${epNum}`);
+                return `
+                  <button type="button" class="ep-num-pill ${isCurrent ? 'active' : ''}" data-play-season="${s}" data-play-episode="${epNum}">
+                    Ep ${epNum} ${isWatched ? '<span class="watched-dot">✓</span>' : ''}
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
     dom.episodesGrid.innerHTML = eps
       .map((ep) => {
         const isCurrent =
@@ -1369,12 +1379,7 @@ import {
     enrichModalMeta(item);
     loadSeriesEpisodes(item);
     recordHistory(item, { season: state.modal.season, episode: state.modal.episode, incrementPlay: true });
-
-    // Si la película pertenece al calendario de Adviento, sincroniza que ya fue vista
-    const adventEntry = ADVENT_CALENDAR.find((a) => a.id === item.id);
-    if (adventEntry && state.openedAdventDays.has(adventEntry.day)) {
-      cloudMarkAdventDay(new Date().getFullYear(), adventEntry.day, adventEntry.id, true);
-    }
+    trackMediaView(item);
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -1436,7 +1441,7 @@ import {
   /* ==================== API Integrations Modal ==================== */
   async function loadApiConfig() {
     try {
-      const res = await authFetch('/api/config');
+      const res = await fetch('/api/config');
       const data = await res.json();
       if (!data?.integrations) return;
       state.apiStatus = data.integrations;
@@ -1512,6 +1517,7 @@ import {
       btn.addEventListener('click', () => {
         state.section = btn.dataset.section;
         state.page = 1;
+        trackSectionView(state.section);
         dom.navLinks.forEach((b) => b.classList.toggle('active', b.dataset.section === state.section));
         if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
         if (state.section !== 'favorites') {
@@ -1811,9 +1817,7 @@ import {
       state.modal.provider = dom.providerSelect.value;
       state.defaultProvider = state.modal.provider;
       localStorage.setItem(STORAGE_KEYS.provider, state.defaultProvider);
-      if (state.user) {
-        updateUserProfile({ preferred_provider: state.defaultProvider }).catch(() => {});
-      }
+      trackProviderSelect(state.modal.provider, state.modal.item);
       refreshIframe();
     });
 
@@ -1839,10 +1843,53 @@ import {
           recordHistory(state.modal.item, { season: s, episode: ep, incrementPlay: true });
         }
         syncModalControls();
+        updateQuickEpNav();
         renderSeriesEpisodes();
         refreshIframe();
       }
     });
+
+    if (dom.prevEpBtn) {
+      dom.prevEpBtn.addEventListener('click', () => {
+        const curEp = Number(state.modal.episode) || 1;
+        const curS = Number(state.modal.season) || 1;
+        const targetEp = curEp > 1 ? curEp - 1 : 1;
+        state.modal.mode = 'standard';
+        state.modal.season = curS;
+        state.modal.episode = targetEp;
+        state.modal.episodeSelected = true;
+        dom.seasonInput.value = String(curS);
+        dom.episodeInput.value = String(targetEp);
+        if (state.modal.item) {
+          recordHistory(state.modal.item, { season: curS, episode: targetEp, incrementPlay: true });
+        }
+        updateQuickEpNav();
+        syncModalControls();
+        renderSeriesEpisodes();
+        refreshIframe();
+      });
+    }
+
+    if (dom.nextEpBtn) {
+      dom.nextEpBtn.addEventListener('click', () => {
+        const curEp = Number(state.modal.episode) || 1;
+        const curS = Number(state.modal.season) || 1;
+        const targetEp = curEp + 1;
+        state.modal.mode = 'standard';
+        state.modal.season = curS;
+        state.modal.episode = targetEp;
+        state.modal.episodeSelected = true;
+        dom.seasonInput.value = String(curS);
+        dom.episodeInput.value = String(targetEp);
+        if (state.modal.item) {
+          recordHistory(state.modal.item, { season: curS, episode: targetEp, incrementPlay: true });
+        }
+        updateQuickEpNav();
+        syncModalControls();
+        renderSeriesEpisodes();
+        refreshIframe();
+      });
+    }
 
     // API Modal Events
     if (dom.apiSettingsBtn) {
@@ -1853,7 +1900,7 @@ import {
 
     dom.clearApisBtn.addEventListener('click', async () => {
       try {
-        const res = await authFetch('/api/config', {
+        const res = await fetch('/api/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ tmdbKey: '', omdbKey: '', rapidApiKey: '' }),
@@ -1885,7 +1932,7 @@ import {
         if (dom.rapidApiKeyInput.value.trim()) payload.rapidApiKey = dom.rapidApiKeyInput.value.trim();
         if (dom.rapidApiHostInput.value.trim()) payload.rapidApiHost = dom.rapidApiHostInput.value.trim();
 
-        const res = await authFetch('/api/config/test', {
+        const res = await fetch('/api/config/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -1915,7 +1962,7 @@ import {
       if (dom.rapidApiKeyInput.value.trim()) payload.rapidApiKey = dom.rapidApiKeyInput.value.trim();
 
       try {
-        const res = await authFetch('/api/config', {
+        const res = await fetch('/api/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -1938,6 +1985,23 @@ import {
       }
     });
 
+    // Welcome Modal Events
+    if (dom.welcomeModalBackdrop) {
+      dom.welcomeModalBackdrop.addEventListener('click', () => closeWelcomeModal(true));
+    }
+    if (dom.closeWelcomeModalBtn) {
+      dom.closeWelcomeModalBtn.addEventListener('click', () => closeWelcomeModal(true));
+    }
+    if (dom.welcomeDismissBtn) {
+      dom.welcomeDismissBtn.addEventListener('click', () => closeWelcomeModal(true));
+    }
+    if (dom.welcomeOpenAdventBtn) {
+      dom.welcomeOpenAdventBtn.addEventListener('click', () => {
+        closeWelcomeModal(true);
+        openAdventModal();
+      });
+    }
+
     // Advent Calendar Events
     if (dom.adventBtn) {
       dom.adventBtn.addEventListener('click', openAdventModal);
@@ -1952,7 +2016,7 @@ import {
       dom.adventResetBtn.addEventListener('click', () => {
         state.openedAdventDays.clear();
         saveJson(STORAGE_KEYS.advent, []);
-        cloudResetAdventYear(new Date().getFullYear());
+        trackEvent('advent_reset', { meta: { year: new Date().getFullYear() } });
         renderAdventCalendar();
         showToast('Casillas envueltas de nuevo');
       });
@@ -1980,7 +2044,7 @@ import {
           const alreadyWatched = Boolean(
             state.progress[entry.id]?.time > 15 || state.history.some((h) => h.id === entry.id)
           );
-          cloudMarkAdventDay(new Date().getFullYear(), day, entry.id, alreadyWatched);
+          trackEvent('advent_open', { media_id: entry.id, title: entry.title, meta: { day, watched: alreadyWatched } });
           renderAdventCalendar(day);
           showToast(`Día ${day}: ${entry.title}`);
           const allOpened = state.openedAdventDays.size === ADVENT_CALENDAR.length;
@@ -2018,16 +2082,12 @@ import {
           closeChristmasFinale();
           return;
         }
-        if (dom.superAdminModal && !dom.superAdminModal.classList.contains('hidden')) {
-          closeSuperAdminModal();
+        if (dom.adminModal && !dom.adminModal.classList.contains('hidden')) {
+          closeAdminModal();
           return;
         }
-        if (dom.profileModal && !dom.profileModal.classList.contains('hidden')) {
-          closeProfileModal();
-          return;
-        }
-        if (dom.authModal && !dom.authModal.classList.contains('hidden')) {
-          if (state.user && state.userProfile?.status !== 'blocked') closeAuthModal();
+        if (dom.welcomeModal && !dom.welcomeModal.classList.contains('hidden')) {
+          closeWelcomeModal(true);
           return;
         }
         if (dom.adventModal && !dom.adventModal.classList.contains('hidden')) {
@@ -2048,17 +2108,14 @@ import {
         document.activeElement !== dom.searchInput &&
         dom.playerModal.classList.contains('hidden') &&
         dom.apiModal.classList.contains('hidden') &&
-        (!dom.superAdminModal || dom.superAdminModal.classList.contains('hidden')) &&
-        (!dom.authModal || dom.authModal.classList.contains('hidden')) &&
-        (!dom.profileModal || dom.profileModal.classList.contains('hidden')) &&
-        (!dom.adventModal || dom.adventModal.classList.contains('hidden'))
+        dom.adventModal.classList.contains('hidden')
       ) {
         e.preventDefault();
         dom.searchInput.focus();
       }
     });
 
-    bindSupabaseAuthEvents();
+    bindAdminEvents();
   }
 
   /* ==================== Calendario de Adviento ==================== */
@@ -2775,6 +2832,63 @@ import {
     }
   }
 
+  /* ==================== Welcome / Advent Intro Modal ==================== */
+  function markWelcomeSeen() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.welcomeSeen, new Date().toISOString().slice(0, 10));
+    } catch {
+      // Ignore storage issues
+    }
+  }
+
+  function shouldShowWelcomeModal() {
+    let lastSeen = '';
+    try {
+      lastSeen = localStorage.getItem(STORAGE_KEYS.welcomeSeen) || '';
+    } catch {
+      return true;
+    }
+    if (!lastSeen) return true;
+    // Recordatorio navideño: si es diciembre y no se ha mostrado en diciembre de este año, volver a mostrarlo
+    const now = new Date();
+    if (now.getMonth() === 11) {
+      const dec1ThisYear = `${now.getFullYear()}-12-01`;
+      return lastSeen < dec1ThisYear;
+    }
+    return false;
+  }
+
+  function openWelcomeModal() {
+    if (!dom.welcomeModal) return;
+    dom.welcomeModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeWelcomeModal(markAsSeen = true) {
+    if (!dom.welcomeModal) return;
+    dom.welcomeModal.classList.add('hidden');
+    if (markAsSeen) markWelcomeSeen();
+    if (
+      dom.playerModal.classList.contains('hidden') &&
+      dom.adventModal.classList.contains('hidden') &&
+      (!dom.apiModal || dom.apiModal.classList.contains('hidden'))
+    ) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function maybeShowWelcomeModal() {
+    if (!shouldShowWelcomeModal()) return;
+    // Pequeño retraso para que la bienvenida no tape la carga inicial del catálogo
+    setTimeout(() => {
+      const anyModalOpen =
+        !dom.playerModal.classList.contains('hidden') ||
+        !dom.adventModal.classList.contains('hidden') ||
+        (dom.apiModal && !dom.apiModal.classList.contains('hidden'));
+      if (!anyModalOpen) openWelcomeModal();
+    }, 900);
+  }
+
   function showToast(message) {
     if (!dom.toastContainer) return;
     const toast = document.createElement('div');
@@ -2930,468 +3044,8 @@ import {
       requestAnimationFrame(animarNieve);
     }
 
-    /* ==================== Supabase Account, Access Gate, Superadmin & Cloud Sync ==================== */
-    function isSuperAdminUser() {
-      return Boolean(state.user && state.userProfile?.role === 'superadmin' && state.userProfile?.status !== 'blocked');
-    }
-
-    function loadProtectedAppData() {
-      if (state.appDataLoaded) return;
-      state.appDataLoaded = true;
-      updateFavBadge();
-      renderHero();
-      startHeroRotation();
-      renderCategoryRail();
-      renderCatalog();
-      loadProviders();
-      loadApiConfig();
-      loadDiscoverFeed(false);
-      loadTopPlayedFeed(true);
-    }
-
-    function applyAccessGateState() {
-      document.body.classList.remove('auth-checking', 'auth-locked');
-      loadProtectedAppData();
-    }
-
-    function updateAccountUi() {
-      const user = state.user;
-      const isSuper = isSuperAdminUser();
-      const profileName =
-        state.userProfile?.display_name ||
-        user?.user_metadata?.display_name ||
-        (user?.email ? user.email.split('@')[0] : '');
-
-      if (dom.superAdminBtn) dom.superAdminBtn.classList.toggle('hidden', !isSuper);
-      if (dom.mobileSuperAdminBtn) dom.mobileSuperAdminBtn.classList.toggle('hidden', !isSuper);
-      if (dom.profileGoAdminBtn) dom.profileGoAdminBtn.classList.toggle('hidden', !isSuper);
-
-      if (dom.accountBtn) {
-        dom.accountBtn.classList.toggle('is-signed-in', Boolean(user));
-        if (user) {
-          const initial = (profileName || 'U').trim().charAt(0).toUpperCase();
-          if (dom.accountAvatarBadge) dom.accountAvatarBadge.textContent = initial;
-          if (dom.accountBtnLabel) dom.accountBtnLabel.textContent = profileName || 'Mi cuenta';
-        } else {
-          if (dom.accountAvatarBadge) dom.accountAvatarBadge.textContent = '👤';
-          if (dom.accountBtnLabel) dom.accountBtnLabel.textContent = 'Entrar';
-        }
-      }
-
-      if (dom.mobileAccountBtn) {
-        dom.mobileAccountBtn.textContent = user ? `Perfil (${profileName || 'Cuenta'})` : 'Iniciar sesión / Cuenta';
-      }
-
-      if (dom.profileModal && !dom.profileModal.classList.contains('hidden') && user) {
-        populateProfileModal();
-      }
-    }
-
-    function setAuthMode(mode) {
-      state.authMode = mode === 'signup' ? 'signup' : 'login';
-      const isSignup = state.authMode === 'signup';
-      if (dom.authTabLogin) dom.authTabLogin.classList.toggle('active', !isSignup);
-      if (dom.authTabSignup) dom.authTabSignup.classList.toggle('active', isSignup);
-      if (dom.authNameField) dom.authNameField.classList.toggle('hidden', !isSignup);
-      if (dom.authSignupNote) dom.authSignupNote.classList.toggle('hidden', !isSignup);
-      if (dom.authSubmitBtn) dom.authSubmitBtn.textContent = isSignup ? 'Crear mi cuenta' : 'Entrar a mi cuenta';
-      if (dom.authPasswordInput) {
-        dom.authPasswordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
-      }
-      if (dom.authFeedback) {
-        dom.authFeedback.classList.add('hidden');
-        dom.authFeedback.textContent = '';
-      }
-    }
-
-    function openAuthModal(mode = 'login') {
-      if (!dom.authModal) return;
-      if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
-      setAuthMode(mode);
-      dom.authModal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-      setTimeout(() => dom.authEmailInput?.focus(), 60);
-    }
-
-    function closeAuthModal() {
-      if (!dom.authModal) return;
-      if (!state.user || state.userProfile?.status === 'blocked') return;
-      dom.authModal.classList.add('hidden');
-      if (
-        dom.playerModal.classList.contains('hidden') &&
-        dom.adventModal.classList.contains('hidden') &&
-        (!dom.superAdminModal || dom.superAdminModal.classList.contains('hidden'))
-      ) {
-        document.body.style.overflow = '';
-      }
-    }
-
-    function populateProfileModal() {
-      const user = state.user;
-      if (!user) return;
-      const displayName =
-        state.userProfile?.display_name ||
-        user.user_metadata?.display_name ||
-        (user.email || '').split('@')[0] ||
-        'Cinéfilo';
-      if (dom.profileBigAvatar) dom.profileBigAvatar.textContent = displayName.charAt(0).toUpperCase();
-      if (dom.profileDisplayName) {
-        dom.profileDisplayName.textContent =
-          state.userProfile?.role === 'superadmin' ? `${displayName} · Superadmin` : displayName;
-      }
-      if (dom.profileEmail) {
-        const uname = state.userProfile?.username ? `@${state.userProfile.username}` : '';
-        const realEmail = state.userProfile?.email || (!String(user.email || '').endsWith('@users.pelisstart.app') ? user.email : '');
-        dom.profileEmail.textContent = [uname, realEmail].filter(Boolean).join(' · ') || 'Cuenta activa';
-      }
-      if (dom.profileNameInput) dom.profileNameInput.value = displayName;
-      if (dom.profileProviderSelect) dom.profileProviderSelect.value = state.defaultProvider || '';
-      if (dom.statWatchedCount) dom.statWatchedCount.textContent = String(state.history.length);
-      if (dom.statFavCount) dom.statFavCount.textContent = String(state.favorites.size);
-      if (dom.statAdventCount) dom.statAdventCount.textContent = `${state.openedAdventDays.size}/${ADVENT_CALENDAR.length}`;
-    }
-
-    function openProfileModal() {
-      if (!dom.profileModal) return;
-      if (!state.user) {
-        openAuthModal('login');
-        return;
-      }
-      if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
-      populateProfileModal();
-      if (dom.profileFeedback) {
-        dom.profileFeedback.classList.add('hidden');
-        dom.profileFeedback.textContent = '';
-      }
-      dom.profileModal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-    }
-
-    function closeProfileModal() {
-      if (!dom.profileModal) return;
-      dom.profileModal.classList.add('hidden');
-      if (
-        dom.playerModal.classList.contains('hidden') &&
-        dom.adventModal.classList.contains('hidden') &&
-        (!dom.superAdminModal || dom.superAdminModal.classList.contains('hidden'))
-      ) {
-        document.body.style.overflow = '';
-      }
-    }
-
-    /* ==================== Superadmin Module ==================== */
-    function renderAdminUsersList() {
-      if (!dom.adminUsersList) return;
-      const users = state.adminUsers || [];
-      const activeCount = users.filter((u) => u.status !== 'blocked').length;
-      const blockedCount = users.filter((u) => u.status === 'blocked').length;
-      const superCount = users.filter((u) => u.role === 'superadmin').length;
-
-      if (dom.adminTotalUsers) dom.adminTotalUsers.textContent = String(users.length);
-      if (dom.adminActiveUsers) dom.adminActiveUsers.textContent = String(activeCount);
-      if (dom.adminBlockedUsers) dom.adminBlockedUsers.textContent = String(blockedCount);
-      if (dom.adminSuperCount) dom.adminSuperCount.textContent = String(superCount);
-
-      const q = normalizeText(state.adminFilter);
-      const filtered = q
-        ? users.filter(
-            (u) =>
-              normalizeText(u.email).includes(q) ||
-              normalizeText(u.username).includes(q) ||
-              normalizeText(u.display_name).includes(q) ||
-              normalizeText(u.role).includes(q) ||
-              normalizeText(u.status).includes(q)
-          )
-        : users;
-
-      if (filtered.length === 0) {
-        dom.adminUsersList.innerHTML = `<div class="empty-state"><h3>Sin usuarios para mostrar</h3><p>No hay coincidencias con el filtro actual.</p></div>`;
-        return;
-      }
-
-      dom.adminUsersList.innerHTML = filtered
-        .map((u) => {
-          const isSelf = state.user && u.user_id === state.user.id;
-          const isSuper = u.role === 'superadmin';
-          const isBlocked = u.status === 'blocked';
-          const displayName = u.display_name || u.username || (u.email ? u.email.split('@')[0] : 'Usuario');
-          const idLine = [u.username ? `@${u.username}` : '', u.email].filter(Boolean).join(' · ') || u.user_id;
-          const lastSeen = u.last_seen_at ? new Date(u.last_seen_at).toLocaleDateString('es-MX') : '—';
-
-          return `
-            <div class="admin-user-row" data-admin-user-id="${escapeHtml(u.user_id)}">
-              <div class="admin-user-info">
-                <div class="admin-user-head">
-                  <strong>${escapeHtml(displayName)}${isSelf ? ' (Tú)' : ''}</strong>
-                  <span class="admin-badge ${isSuper ? 'is-super' : 'is-user'}">${isSuper ? 'Superadmin' : 'Usuario'}</span>
-                  <span class="admin-badge ${isBlocked ? 'is-blocked' : 'is-active'}">${isBlocked ? 'Bloqueado' : 'Activo'}</span>
-                </div>
-                <div class="admin-user-email">${escapeHtml(idLine)} · Último acceso: ${escapeHtml(lastSeen)}</div>
-                <div class="admin-user-stats">
-                  🎬 ${u.watched_titles_count} títulos · ▶ ${u.total_plays} reproducciones · ♥ ${u.favorites_count} Mi Lista · 🎁 ${u.advent_count}/24 Adviento
-                </div>
-              </div>
-              <div class="admin-user-actions">
-                <button type="button" class="btn btn-glass btn-sm" data-admin-action="toggle-role" data-user-id="${escapeHtml(u.user_id)}" ${isSelf ? 'disabled' : ''}>
-                  ${isSuper ? 'Pasar a Usuario' : 'Hacer Superadmin'}
-                </button>
-                <button type="button" class="btn btn-glass btn-sm" data-admin-action="toggle-status" data-user-id="${escapeHtml(u.user_id)}" ${isSelf ? 'disabled' : ''}>
-                  ${isBlocked ? 'Reactivar' : 'Bloquear'}
-                </button>
-                ${
-                  isSuper
-                    ? ''
-                    : `<button type="button" class="btn btn-glass btn-sm btn-danger-soft" data-admin-action="delete-user" data-user-id="${escapeHtml(u.user_id)}">
-                  Eliminar
-                </button>`
-                }
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-    }
-
-    function renderAdminSubscriptionRequests() {
-      if (!dom.adminRequestsList) return;
-      const reqs = state.adminSubscriptionRequests || [];
-      const pendingCount = reqs.filter((r) => r.status === 'pending').length;
-      if (dom.adminPendingCount) dom.adminPendingCount.textContent = String(pendingCount);
-      if (reqs.length === 0) {
-        dom.adminRequestsList.innerHTML = `<div class="empty-state"><h3>Sin solicitudes de activación</h3><p>Cuando los usuarios completen el registro, sus datos aparecerán aquí para Soporte.</p></div>`;
-        return;
-      }
-
-      dom.adminRequestsList.innerHTML = reqs
-        .map((r) => {
-          const status = r.status || 'pending';
-          const isPending = status === 'pending';
-          const label = r.display_name || r.username || (r.email ? r.email.split('@')[0] : 'Cinéfilo');
-          const idLine = [r.username ? `@${r.username}` : '', r.email].filter(Boolean).join(' · ') || 'Registro sin identificar';
-          const date = r.created_at ? new Date(r.created_at).toLocaleDateString('es-MX') : '—';
-          const badgeClass = isPending ? '' : status === 'active' ? 'is-active' : 'is-blocked';
-          return `
-            <div class="admin-user-row">
-              <div class="admin-user-info">
-                <div class="admin-user-head">
-                  <strong>${escapeHtml(label)}</strong>
-                  <span class="admin-badge ${badgeClass}">${escapeHtml(isPending ? 'Pendiente' : status === 'active' ? 'Activada' : 'Rechazada')}</span>
-                </div>
-                <div class="admin-user-email">${escapeHtml(idLine)} · Registro: ${escapeHtml(date)}</div>
-              </div>
-              <div class="admin-user-actions">
-                <button type="button" class="btn btn-glass btn-sm" data-admin-request-action="activate" data-request-id="${escapeHtml(r.id)}" ${isPending ? '' : 'disabled'}>
-                  Activar cuenta
-                </button>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-    }
-
-    async function loadAdminSubscriptionRequests() {
-      if (!isSuperAdminUser() || !dom.adminRequestsList) return;
-      try {
-        const res = await adminListSubscriptionRequests();
-        state.adminSubscriptionRequests = Array.isArray(res.requests) ? res.requests : [];
-        renderAdminSubscriptionRequests();
-      } catch {
-        renderAdminSubscriptionRequests();
-      }
-    }
-
-    async function loadAdminUsers() {
-      if (!isSuperAdminUser() || !dom.adminUsersList) return;
-      dom.adminUsersList.innerHTML = `<div class="search-status"><span class="spinner" aria-hidden="true"></span><span>Cargando cuentas...</span></div>`;
-      try {
-        const res = await adminListUsers();
-        state.adminUsers = Array.isArray(res.users) ? res.users : [];
-        if (dom.adminServiceNote) {
-          dom.adminServiceNote.textContent = res.serviceRoleEnabled
-            ? 'Modo completo Auth Admin activo'
-            : 'Sin SUPABASE_SERVICE_ROLE_KEY: eliminar bloquea y limpia datos';
-        }
-        renderAdminUsersList();
-      } catch (err) {
-        dom.adminUsersList.innerHTML = `<div class="empty-state"><h3>Error al cargar usuarios</h3><p>${escapeHtml(err.message)}</p></div>`;
-      }
-    }
-
-    function openSuperAdminModal() {
-      if (!dom.superAdminModal || !isSuperAdminUser()) {
-        showToast('Acceso restringido: solo Superadmin');
-        return;
-      }
-      if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
-      if (dom.adminCreateFeedback) {
-        dom.adminCreateFeedback.classList.add('hidden');
-        dom.adminCreateFeedback.textContent = '';
-      }
-      dom.superAdminModal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-      loadAdminUsers();
-      loadAdminSubscriptionRequests();
-    }
-
-    function closeSuperAdminModal() {
-      if (!dom.superAdminModal) return;
-      dom.superAdminModal.classList.add('hidden');
-      if (
-        dom.playerModal.classList.contains('hidden') &&
-        dom.adventModal.classList.contains('hidden') &&
-        dom.profileModal.classList.contains('hidden')
-      ) {
-        document.body.style.overflow = '';
-      }
-    }
-
-    async function hydrateFromSupabaseUser(user, notifyToast = false) {
-      state.user = user;
-      state.authResolved = true;
-      if (!user) {
-        state.userProfile = null;
-        updateAccountUi();
-        applyAccessGateState();
-        return;
-      }
-
-      try {
-        const currentYear = new Date().getFullYear();
-        const adventWatchedIds = new Set(
-          ADVENT_CALENDAR.filter((a) => state.progress[a.id]?.time > 15 || state.history.some((h) => h.id === a.id)).map((a) => a.id)
-        );
-        const synced = await syncAndHydrateCloudData({
-          localFavorites: state.favorites,
-          localHistory: state.history,
-          localProgress: state.progress,
-          localAdventDays: state.openedAdventDays,
-          localAdventWatchedIds: adventWatchedIds,
-          localProvider: state.defaultProvider,
-          localLang: state.defaultLang,
-          adventYear: currentYear,
-          resolveItemById: findItemById,
-          adventEntries: ADVENT_CALENDAR,
-        });
-
-        if (synced) {
-          state.userProfile = synced.profile || null;
-          if (synced.blocked || synced.profile?.status === 'blocked') {
-            updateAccountUi();
-            applyAccessGateState();
-            return;
-          }
-
-          if (synced.profile?.preferred_provider && !state.defaultProvider) {
-            state.defaultProvider = synced.profile.preferred_provider;
-            localStorage.setItem(STORAGE_KEYS.provider, state.defaultProvider);
-            if (dom.providerSelect) dom.providerSelect.value = state.defaultProvider;
-          }
-
-          // Hydrate Favorites
-          const favSet = new Set();
-          for (const row of synced.favorites || []) {
-            favSet.add(row.media_id);
-            if (!CATALOG.some((c) => c.id === row.media_id)) {
-              state.customItemsById.set(row.media_id, {
-                id: row.media_id,
-                type: row.media_type === 'serial' ? 'serial' : 'movie',
-                title: row.title,
-                poster: row.poster || '',
-                backdrop: row.backdrop || '',
-                year: row.year || '',
-                rating: row.rating || '',
-                categories: row.metadata?.categories || [],
-                synopsis: row.metadata?.synopsis || '',
-                tmdbId: row.metadata?.tmdbId || '',
-                trailerYt: row.metadata?.trailerYt || '',
-                source: row.metadata?.source || 'Mi Lista',
-                sources: row.metadata?.sources || null,
-              });
-            }
-          }
-          state.favorites = favSet;
-          saveJson(STORAGE_KEYS.favorites, Array.from(favSet));
-
-          // Hydrate History, Progress & Watched Episodes
-          const cloudHist = [];
-          for (const row of synced.history || []) {
-            const entry = {
-              id: row.media_id,
-              title: row.title,
-              type: row.media_type === 'serial' ? 'serial' : 'movie',
-              year: row.year || '',
-              rating: row.rating || '',
-              duration: row.duration || '',
-              poster: row.poster || '',
-              backdrop: row.backdrop || '',
-              categories: row.media_data?.categories || [],
-              synopsis: row.media_data?.synopsis || '',
-              tmdbId: row.media_data?.tmdbId || '',
-              trailerYt: row.media_data?.trailerYt || '',
-              source: row.media_data?.source || '',
-              sources: row.media_data?.sources || null,
-              lastSeason: Number(row.last_season) || 1,
-              lastEpisode: Number(row.last_episode) || 1,
-              watchedEpisodes: Array.isArray(row.watched_episodes) ? row.watched_episodes : [],
-              ts: row.last_watched_at ? new Date(row.last_watched_at).getTime() : Date.now(),
-            };
-            cloudHist.push(entry);
-            if (!CATALOG.some((c) => c.id === row.media_id)) {
-              state.customItemsById.set(row.media_id, entry);
-            }
-            if (Number(row.progress_seconds) > 5) {
-              state.progress[row.media_id] = {
-                time: Number(row.progress_seconds),
-                duration: Number(row.duration_seconds) || 0,
-                updatedAt: entry.ts,
-              };
-            }
-            if (Array.isArray(row.watched_episodes) && row.watched_episodes.length > 0) {
-              state.watchedEpisodes[row.media_id] = row.watched_episodes;
-            }
-          }
-          if (cloudHist.length > 0) {
-            state.history = cloudHist.slice(0, 24);
-            saveJson(STORAGE_KEYS.history, state.history);
-            saveJson(STORAGE_KEYS.progress, state.progress);
-            saveJson(STORAGE_KEYS.watchedEps, state.watchedEpisodes);
-          }
-
-          // Hydrate Advent Calendar Days
-          const { unlockedUpTo } = getAdventDateStatus();
-          const advSet = new Set();
-          for (const row of synced.advent || []) {
-            const d = Number(row.day);
-            if (d >= 1 && d <= unlockedUpTo) advSet.add(d);
-          }
-          if (advSet.size > 0) {
-            state.openedAdventDays = advSet;
-            saveJson(STORAGE_KEYS.advent, Array.from(advSet));
-          }
-
-          updateFavBadge();
-          renderHero();
-          renderCatalog();
-          if (dom.adventModal && !dom.adventModal.classList.contains('hidden')) {
-            renderAdventCalendar();
-          }
-        }
-
-        if (notifyToast) {
-          const name = state.userProfile?.display_name || user.email || 'tu cuenta';
-          showToast(`☁️ Bienvenido, ${name}`);
-        }
-      } catch {
-        // Keep local data intact on transient network failure
-      } finally {
-        updateAccountUi();
-        applyAccessGateState();
-      }
-    }
-
     async function loadTopPlayedFeed(shouldRender = true) {
-      const items = await fetchGlobalTopPlayed(18);
+      const items = await fetchTopPlayed(18);
       if (!Array.isArray(items)) return;
       state.topPlayedItems = items;
       for (const item of items) {
@@ -3404,283 +3058,353 @@ import {
       }
     }
 
-    function bindSupabaseAuthEvents() {
-      document.addEventListener('click', (e) => {
-        const toggleBtn = e.target.closest('[data-toggle-password]');
-        if (!toggleBtn) return;
-        const input = document.getElementById(toggleBtn.dataset.togglePassword);
-        if (!input) return;
-        const reveal = input.type === 'password';
-        input.type = reveal ? 'text' : 'password';
-        toggleBtn.classList.toggle('is-visible', reveal);
-        toggleBtn.setAttribute('aria-pressed', String(reveal));
-        toggleBtn.setAttribute('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
-        const openIcon = toggleBtn.querySelector('.icon-eye-open');
-        const closedIcon = toggleBtn.querySelector('.icon-eye-closed');
-        if (openIcon) openIcon.classList.toggle('hidden', reveal);
-        if (closedIcon) closedIcon.classList.toggle('hidden', !reveal);
-      });
+    /* ==================== Superadmin Stats Panel ==================== */
+    const ADMIN_EVENT_LABELS = {
+      page_view: 'Visita',
+      search: 'Búsqueda',
+      media_view: 'Vista de título',
+      provider_select: 'Proveedor',
+      play: 'Reproducción',
+      section_view: 'Sección',
+      advent_open: 'Adviento',
+      advent_reset: 'Reset Adviento',
+    };
 
-      if (dom.accountBtn) {
-        dom.accountBtn.addEventListener('click', () => {
-          if (state.user) openProfileModal();
-          else openAuthModal('login');
-        });
+    function openAdminModal() {
+      if (!dom.adminModal) return;
+      if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
+      dom.adminModal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      syncAdminModalState();
+      if (getAdminState().admin) loadAdminDashboard();
+    }
+
+    function closeAdminModal() {
+      if (!dom.adminModal) return;
+      dom.adminModal.classList.add('hidden');
+      if (
+        dom.playerModal.classList.contains('hidden') &&
+        dom.adventModal.classList.contains('hidden') &&
+        (dom.apiModal && dom.apiModal.classList.contains('hidden')) &&
+        (dom.welcomeModal && dom.welcomeModal.classList.contains('hidden'))
+      ) {
+        document.body.style.overflow = '';
       }
-      if (dom.mobileAccountBtn) {
-        dom.mobileAccountBtn.addEventListener('click', () => {
-          if (state.user) openProfileModal();
-          else openAuthModal('login');
-        });
+    }
+
+    function syncAdminModalState() {
+      const { admin, user } = getAdminState();
+      dom.adminLoginView?.classList.toggle('hidden', Boolean(admin));
+      dom.adminDashboardView?.classList.toggle('hidden', !admin);
+      if (admin && user?.email) {
+        if (dom.adminUserEmail) dom.adminUserEmail.textContent = user.email;
       }
-      if (dom.superAdminBtn) dom.superAdminBtn.addEventListener('click', openSuperAdminModal);
-      if (dom.mobileSuperAdminBtn) dom.mobileSuperAdminBtn.addEventListener('click', openSuperAdminModal);
-      if (dom.profileGoAdminBtn) {
-        dom.profileGoAdminBtn.addEventListener('click', () => {
-          closeProfileModal();
-          openSuperAdminModal();
-        });
+    }
+
+    function renderAdminStatList(el, rows, emptyText = 'Sin datos aún') {
+      if (!el) return;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        el.innerHTML = `<li class="empty-note">${escapeHtml(emptyText)}</li>`;
+        return;
       }
-      if (dom.superAdminBackdrop) dom.superAdminBackdrop.addEventListener('click', closeSuperAdminModal);
-      if (dom.closeSuperAdminBtn) dom.closeSuperAdminBtn.addEventListener('click', closeSuperAdminModal);
-      if (dom.adminRefreshBtn) dom.adminRefreshBtn.addEventListener('click', loadAdminUsers);
+      el.innerHTML = rows
+        .map((r) => {
+          const label = r.label || r.stat_key || '';
+          const count = Number(r.count) || 0;
+          return `<li><span class="stat-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span><span class="stat-count">${count}</span></li>`;
+        })
+        .join('');
+    }
 
-      if (dom.adminSearchInput) {
-        dom.adminSearchInput.addEventListener('input', () => {
-          state.adminFilter = dom.adminSearchInput.value || '';
-          renderAdminUsersList();
-        });
+    function statRows(stats, prefix, limit = 10) {
+      return (stats || [])
+        .filter((s) => String(s.stat_key || '').startsWith(prefix))
+        .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+        .slice(0, limit)
+        .map((s) => ({ label: s.label || s.stat_key, count: s.count, key: s.stat_key }));
+    }
+
+    function renderAdminWeeklyChart(days) {
+      if (!dom.adminWeeklyChart) return;
+      if (!Array.isArray(days) || days.length === 0) {
+        dom.adminWeeklyChart.innerHTML = `<span class="empty-note">Sin datos todavía</span>`;
+        return;
       }
+      const maxVisits = Math.max(1, ...days.map((d) => d.visits + d.plays));
+      dom.adminWeeklyChart.innerHTML = days
+        .map((d) => {
+          const total = d.visits + d.plays;
+          const h = Math.max(4, Math.round((total / maxVisits) * 120));
+          const label = new Date(`${d.date}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' });
+          return `<div class="admin-bar-col" title="${d.date}: ${d.visits} visitas · ${d.plays} plays · ${d.sessions} sesiones">
+            <div class="admin-bar-stack">
+              <div class="admin-bar admin-bar-plays" style="height:${Math.max(2, Math.round((d.plays / maxVisits) * 120))}px"></div>
+              <div class="admin-bar admin-bar-visits" style="height:${Math.max(2, Math.round((d.visits / maxVisits) * 120))}px"></div>
+            </div>
+            <span class="admin-bar-lbl">${escapeHtml(label)}</span>
+            <span class="admin-bar-val">${total}</span>
+          </div>`;
+        })
+        .join('');
+    }
 
-      if (dom.adminCreateUserForm) {
-        dom.adminCreateUserForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const identifier = dom.adminNewEmail?.value.trim() || '';
-          const password = dom.adminNewPassword?.value || '';
-          const display_name = dom.adminNewName?.value.trim() || '';
-          const role = dom.adminNewRole?.value === 'superadmin' ? 'superadmin' : 'user';
-          if (!identifier || password.length < 6) return;
-
-          if (dom.adminCreateSubmitBtn) dom.adminCreateSubmitBtn.disabled = true;
-          if (dom.adminCreateFeedback) {
-            dom.adminCreateFeedback.classList.remove('hidden');
-            dom.adminCreateFeedback.textContent = 'Creando cuenta...';
-          }
-          try {
-            const res = await adminCreateUser({ identifier, password, display_name, role });
-            if (dom.adminCreateUserForm) dom.adminCreateUserForm.reset();
-            if (dom.adminCreateFeedback) {
-              dom.adminCreateFeedback.textContent = '✅ Usuario creado y activado correctamente.';
-            }
-            await loadAdminUsers();
-          } catch (err) {
-            if (dom.adminCreateFeedback) {
-              dom.adminCreateFeedback.textContent = `❌ ${err.message}`;
-            }
-          } finally {
-            if (dom.adminCreateSubmitBtn) dom.adminCreateSubmitBtn.disabled = false;
-          }
-        });
+    async function openAdminTitleDetail(mediaId, fallbackTitle = '') {
+      if (!dom.adminTitleDetailPanel || !mediaId) return;
+      dom.adminTitleDetailPanel.classList.remove('hidden');
+      if (dom.adminTitleDetailName) dom.adminTitleDetailName.textContent = fallbackTitle || mediaId;
+      if (dom.adminTitleDetailBody) {
+        dom.adminTitleDetailBody.innerHTML = `<span class="empty-note">Cargando…</span>`;
       }
-
-      if (dom.adminUsersList) {
-        dom.adminUsersList.addEventListener('click', async (e) => {
-          const btn = e.target.closest('[data-admin-action]');
-          if (!btn || btn.disabled) return;
-          const action = btn.dataset.adminAction;
-          const userId = btn.dataset.userId;
-          const target = state.adminUsers.find((u) => u.user_id === userId);
-          if (!target) return;
-
-          btn.disabled = true;
-          try {
-            if (action === 'toggle-role') {
-              const nextRole = target.role === 'superadmin' ? 'user' : 'superadmin';
-              await adminUpdateUser({ user_id: userId, role: nextRole });
-              showToast(`Rol actualizado a ${nextRole}`);
-            } else if (action === 'toggle-status') {
-              const nextStatus = target.status === 'blocked' ? 'active' : 'blocked';
-              await adminUpdateUser({ user_id: userId, status: nextStatus });
-              showToast(nextStatus === 'blocked' ? 'Usuario bloqueado' : 'Usuario reactivado');
-            } else if (action === 'delete-user') {
-              const label = target.email || target.display_name || userId;
-              if (!window.confirm(`¿Eliminar o suspender permanentemente la cuenta "${label}"?`)) {
-                btn.disabled = false;
-                return;
-              }
-              const del = await adminDeleteUser(userId);
-              showToast(del.mode === 'auth_deleted' ? 'Usuario eliminado de Auth' : 'Cuenta bloqueada y datos limpiados');
-            }
-            await loadAdminUsers();
-          } catch (err) {
-            showToast(`❌ ${err.message}`);
-            btn.disabled = false;
-          }
-        });
+      try {
+        const t = await adminGetTitleStats(mediaId);
+        if (dom.adminTitleDetailName) {
+          dom.adminTitleDetailName.textContent = t.title || fallbackTitle || mediaId;
+        }
+        const maxDay = Math.max(1, ...(t.playsByDay || []).map((d) => d.count));
+        const dayBars = (t.playsByDay || [])
+          .map((d) => {
+            const h = Math.max(3, Math.round((d.count / maxDay) * 60));
+            return `<div class="admin-day-bar" title="${d.date}: ${d.count} plays">
+              <div class="admin-day-fill" style="height:${h}px"></div>
+              <span>${d.date.slice(5)}</span>
+            </div>`;
+          })
+          .join('');
+        if (dom.adminTitleDetailBody) {
+          dom.adminTitleDetailBody.innerHTML = `
+            <div class="admin-title-kpis">
+              <div class="admin-kpi-mini"><strong>${t.totalPlaysStat || t.plays}</strong><span>Reproducciones totales</span></div>
+              <div class="admin-kpi-mini"><strong>${t.views}</strong><span>Veces abierto</span></div>
+              <div class="admin-kpi-mini"><strong>${t.uniqueSessions}</strong><span>Sesiones únicas</span></div>
+              <div class="admin-kpi-mini"><strong>${t.rating || '—'}</strong><span>Rating</span></div>
+            </div>
+            <p class="admin-note">Primera vez visto: ${escapeHtml(t.firstSeen ? new Date(t.firstSeen).toLocaleString('es-MX', { hour12: false }) : '—')} ·
+            Última vez: ${escapeHtml(t.lastPlayedAt ? new Date(t.lastPlayedAt).toLocaleString('es-MX', { hour12: false }) : '—')}</p>
+            <h4 class="admin-subhead">Reproducciones por día</h4>
+            <div class="admin-day-chart">${dayBars || '<span class="empty-note">Sin plays registrados</span>'}</div>`;
+        }
+      } catch (err) {
+        if (dom.adminTitleDetailBody) {
+          dom.adminTitleDetailBody.innerHTML = `<span class="empty-note">Error: ${escapeHtml(err?.message || 'no se pudo cargar')}</span>`;
+        }
       }
+    }
 
-      if (dom.adminRequestsList) {
-        dom.adminRequestsList.addEventListener('click', async (e) => {
-          const btn = e.target.closest('[data-admin-request-action="activate"]');
-          if (!btn || btn.disabled) return;
-          const requestId = btn.dataset.requestId;
-          const target = (state.adminSubscriptionRequests || []).find((r) => r.id === requestId);
-          if (!target || target.status !== 'pending') return;
+    async function loadAdminDashboard() {
+      try {
+        const [overview, today, weekly, users7d] = await Promise.all([
+          adminGetOverview(),
+          adminGetTodayActivity(),
+          adminGetWeeklyActivity(7),
+          adminGetUniqueSessions(7),
+        ]);
+        const stats = overview.stats || [];
 
-          btn.disabled = true;
-          try {
-            await adminActivateSubscriptionRequest(requestId, 'active');
-            showToast('Cuenta activada: el usuario puede iniciar sesión');
-            await loadAdminSubscriptionRequests();
-            await loadAdminUsers();
-          } catch (err) {
-            showToast(`❌ ${err?.message || 'No se pudo activar la solicitud.'}`);
-            btn.disabled = false;
-          }
-        });
-      }
+        if (dom.adminKpiEvents) dom.adminKpiEvents.textContent = today.events;
+        if (dom.adminKpiSessions) dom.adminKpiSessions.textContent = today.sessions;
+        if (dom.adminKpiPlays) dom.adminKpiPlays.textContent = today.plays;
+        if (dom.adminKpiSearches) dom.adminKpiSearches.textContent = today.searches;
+        const topSearch = statRows(stats, 'search:', 1)[0];
+        const topMedia = statRows(stats, 'media_view:', 1)[0];
+        if (dom.adminKpiTopSearch) dom.adminKpiTopSearch.textContent = topSearch?.label || '—';
+        if (dom.adminKpiTopMedia) dom.adminKpiTopMedia.textContent = topMedia?.label || '—';
+        if (dom.adminKpiUsers7d) dom.adminKpiUsers7d.textContent = users7d;
 
-      if (dom.blockedLogoutBtn) {
-        dom.blockedLogoutBtn.addEventListener('click', async () => {
-          await signOutAccount().catch(() => {});
-          state.user = null;
-          state.userProfile = null;
-          updateAccountUi();
-          applyAccessGateState();
-        });
-      }
+        renderAdminStatList(dom.adminTopDevices, statRows(stats, 'device:', 8).map((r) => ({ ...r, label: r.label === 'movil' ? 'Móvil' : r.label === 'tablet' ? 'Tablet' : r.label === 'desktop' ? 'Desktop' : r.label })), 'Sin datos');
+        renderAdminStatList(dom.adminTopBrowsers, statRows(stats, 'browser:', 8), 'Sin datos');
+        renderAdminStatList(dom.adminTopOs, statRows(stats, 'os:', 8), 'Sin datos');
+        renderAdminStatList(dom.adminTopLangs, statRows(stats, 'lang:', 8), 'Sin datos');
 
-      if (dom.authModalBackdrop) dom.authModalBackdrop.addEventListener('click', closeAuthModal);
-      if (dom.closeAuthModalBtn) dom.closeAuthModalBtn.addEventListener('click', closeAuthModal);
-      if (dom.authGuestBtn) dom.authGuestBtn.addEventListener('click', closeAuthModal);
-      if (dom.authTabLogin) dom.authTabLogin.addEventListener('click', () => setAuthMode('login'));
-      if (dom.authTabSignup) dom.authTabSignup.addEventListener('click', () => setAuthMode('signup'));
+        renderAdminWeeklyChart(weekly);
+        renderAdminStatList(dom.adminTopSearches, statRows(stats, 'search:', 12), 'Nadie ha buscado todavía');
 
-      if (dom.authForm) {
-        dom.authForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const email = dom.authEmailInput?.value.trim() || '';
-          const password = dom.authPasswordInput?.value || '';
-          const displayName = dom.authNameInput?.value.trim() || '';
-          if (!email || !password) return;
-
-          if (!isSupabaseEnabled()) {
-            if (dom.authFeedback) {
-              dom.authFeedback.classList.remove('hidden');
-              dom.authFeedback.textContent = '⚠️ Supabase no está configurado en el servidor todavía.';
-            }
-            return;
-          }
-
-          if (dom.authSubmitBtn) dom.authSubmitBtn.disabled = true;
-          if (dom.authFeedback) {
-            dom.authFeedback.classList.remove('hidden');
-            dom.authFeedback.textContent = state.authMode === 'signup' ? 'Creando cuenta...' : 'Verificando acceso...';
-          }
-
-          try {
-            if (state.authMode === 'signup') {
-              const res = await signUpWithEmail(email, password, displayName);
-              if (!res?.session) {
-                if (dom.authFeedback) {
-                  dom.authFeedback.textContent =
-                    '✅ Solicitud guardada: Soporte revisará tus datos y activará tu cuenta. No se envía ningún correo.';
-                }
-                return;
-              }
-              await hydrateFromSupabaseUser(res.session.user, true);
+        // Títulos más vistos: media_view stats + play stats, clickable for detail.
+        const mediaViewRows = statRows(stats, 'media_view:', 12).map((r) => ({
+          ...r,
+          mediaId: String(r.key || '').replace(/^media_view:/, ''),
+        }));
+        const playRows = (overview.topPlays || []).map((p) => ({
+          label: p.title || p.media_id,
+          count: p.total_plays,
+          mediaId: p.media_id,
+        }));
+        const mergedMedia = [...mediaViewRows, ...playRows]
+          .reduce((acc, r) => {
+            const found = acc.find((x) => x.mediaId === r.mediaId);
+            if (found) {
+              found.count += Number(r.count) || 0;
+              if (!found.label && r.label) found.label = r.label;
             } else {
-              const res = await signInWithEmail(email, password);
-              if (res?.user) {
-                await hydrateFromSupabaseUser(res.user, true);
-              }
+              acc.push({ ...r, count: Number(r.count) || 0 });
             }
+            return acc;
+          }, [])
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 12);
+
+        if (dom.adminTopMedia) {
+          if (!mergedMedia.length) {
+            dom.adminTopMedia.innerHTML = `<li class="empty-note">Sin reproducciones aún</li>`;
+          } else {
+            dom.adminTopMedia.innerHTML = mergedMedia
+              .map(
+                (r) =>
+                  `<li class="admin-media-item" data-media-id="${escapeHtml(r.mediaId)}" title="Ver detalle de ${escapeHtml(r.label)}">
+                    <span class="stat-label">${escapeHtml(r.label)}</span><span class="stat-count">${r.count}</span>
+                  </li>`
+              )
+              .join('');
+            dom.adminTopMedia.querySelectorAll('.admin-media-item').forEach((li) => {
+              li.addEventListener('click', () => {
+                const id = li.dataset.mediaId;
+                const label = li.querySelector('.stat-label')?.textContent || '';
+                openAdminTitleDetail(id, label);
+              });
+            });
+          }
+        }
+
+        renderAdminStatList(
+          dom.adminTopProviders,
+          statRows(stats, 'provider_play:', 8).concat(statRows(stats, 'provider_select:', 8))
+            .reduce((acc, r) => {
+              const found = acc.find((x) => x.label === r.label);
+              if (found) found.count += Number(r.count) || 0;
+              else acc.push({ ...r, count: Number(r.count) || 0 });
+              return acc;
+            }, [])
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 12),
+          'Sin datos de proveedores'
+        );
+        renderAdminStatList(
+          dom.adminDailyVisits,
+          statRows(stats, 'page_view:', 14).sort((a, b) => String(b.label).localeCompare(String(a.label))),
+          'Sin visitas registradas'
+        );
+
+        await loadAdminEvents();
+      } catch (err) {
+        showToast(`Error cargando estadísticas: ${err?.message || err}`);
+      }
+    }
+
+    async function loadAdminEvents() {
+      if (!dom.adminEventsBody) return;
+      dom.adminEventsBody.innerHTML = `<tr><td colspan="4" class="empty-note">Cargando…</td></tr>`;
+      try {
+        const eventType = dom.adminEventTypeFilter?.value || '';
+        const events = await adminListEvents({ eventType, limit: 100 });
+        if (!events.length) {
+          dom.adminEventsBody.innerHTML = `<tr><td colspan="4" class="empty-note">No hay eventos con esos filtros.</td></tr>`;
+          return;
+        }
+        dom.adminEventsBody.innerHTML = events
+          .map((ev) => {
+            const detail =
+              ev.query || ev.title || ev.provider || ev.section ||
+              (ev.meta && Object.keys(ev.meta).length ? JSON.stringify(ev.meta).slice(0, 80) : '');
+            const when = ev.created_at ? new Date(ev.created_at).toLocaleString('es-MX', { hour12: false }) : '';
+            return `<tr>
+              <td>${escapeHtml(when)}</td>
+              <td class="ev-type">${escapeHtml(ADMIN_EVENT_LABELS[ev.event_type] || ev.event_type)}</td>
+              <td class="ev-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</td>
+              <td class="ev-session">${escapeHtml(String(ev.session_id || '').slice(0, 8))}</td>
+            </tr>`;
+          })
+          .join('');
+      } catch (err) {
+        dom.adminEventsBody.innerHTML = `<tr><td colspan="4" class="empty-note">Error: ${escapeHtml(err?.message || 'no se pudieron cargar los eventos')}</td></tr>`;
+      }
+    }
+
+    function bindAdminEvents() {
+      if (!dom.adminBtn) return;
+      dom.adminBtn.addEventListener('click', openAdminModal);
+      if (dom.closeAdminModalBtn) dom.closeAdminModalBtn.addEventListener('click', closeAdminModal);
+      if (dom.adminModalBackdrop) dom.adminModalBackdrop.addEventListener('click', closeAdminModal);
+
+      if (dom.adminLoginForm) {
+        dom.adminLoginForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (dom.adminLoginBtn) dom.adminLoginBtn.disabled = true;
+          if (dom.adminLoginFeedback) {
+            dom.adminLoginFeedback.classList.add('hidden');
+            dom.adminLoginFeedback.textContent = '';
+          }
+          try {
+            await adminSignIn(dom.adminEmailInput.value, dom.adminPasswordInput.value);
+            syncAdminModalState();
+            loadAdminDashboard();
+            showToast('Acceso de administrador concedido');
           } catch (err) {
-            if (dom.authFeedback) {
-              dom.authFeedback.classList.remove('hidden');
-              dom.authFeedback.textContent = `❌ ${err?.message || 'Credenciales incorrectas o cuenta no válida.'}`;
+            if (dom.adminLoginFeedback) {
+              dom.adminLoginFeedback.classList.remove('hidden');
+              dom.adminLoginFeedback.textContent = `❌ ${err?.message || 'No se pudo iniciar sesión.'}`;
             }
           } finally {
-            if (dom.authSubmitBtn) dom.authSubmitBtn.disabled = false;
+            if (dom.adminLoginBtn) dom.adminLoginBtn.disabled = false;
           }
         });
       }
 
-      if (dom.profileModalBackdrop) dom.profileModalBackdrop.addEventListener('click', closeProfileModal);
-      if (dom.closeProfileModalBtn) dom.closeProfileModalBtn.addEventListener('click', closeProfileModal);
-
-      if (dom.profileGoFavBtn) {
-        dom.profileGoFavBtn.addEventListener('click', () => {
-          closeProfileModal();
-          state.section = 'favorites';
-          state.page = 1;
-          dom.navLinks.forEach((b) => b.classList.toggle('active', b.dataset.section === 'favorites'));
-          renderCatalog();
+      if (dom.adminLogoutBtn) {
+        dom.adminLogoutBtn.addEventListener('click', async () => {
+          await adminSignOut();
+          syncAdminModalState();
+          showToast('Sesión de administrador cerrada');
         });
       }
 
-      if (dom.profileGoAdventBtn) {
-        dom.profileGoAdventBtn.addEventListener('click', () => {
-          closeProfileModal();
-          openAdventModal();
+      if (dom.adminRefreshBtn) {
+        dom.adminRefreshBtn.addEventListener('click', () => {
+          loadAdminDashboard();
+          showToast('Estadísticas actualizadas');
         });
       }
 
-      if (dom.profileForm) {
-        dom.profileForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const nextName = dom.profileNameInput?.value.trim() || '';
-          const nextProv = dom.profileProviderSelect?.value || '';
-          try {
-            const updated = await updateUserProfile({
-              display_name: nextName,
-              preferred_provider: nextProv,
-            });
-            state.userProfile = updated || { ...(state.userProfile || {}), display_name: nextName, preferred_provider: nextProv };
-            state.defaultProvider = nextProv;
-            localStorage.setItem(STORAGE_KEYS.provider, nextProv);
-            if (dom.providerSelect) dom.providerSelect.value = nextProv;
-            updateAccountUi();
-            if (dom.profileFeedback) {
-              dom.profileFeedback.classList.remove('hidden');
-              dom.profileFeedback.textContent = '✅ Perfil y servidor guardados en Supabase.';
-            }
-          } catch (err) {
-            if (dom.profileFeedback) {
-              dom.profileFeedback.classList.remove('hidden');
-              dom.profileFeedback.textContent = `❌ ${err?.message || 'Error al guardar perfil.'}`;
-            }
+      if (dom.adminEventTypeFilter) {
+        dom.adminEventTypeFilter.addEventListener('change', loadAdminEvents);
+      }
+
+      if (dom.adminTitleDetailClose) {
+        dom.adminTitleDetailClose.addEventListener('click', () => {
+          dom.adminTitleDetailPanel?.classList.add('hidden');
+        });
+      }
+
+    }
+
+    async function initAdminPanel() {
+      try {
+        const state = await initAdminAuth((auth) => {
+          if (dom.adminModal && !dom.adminModal.classList.contains('hidden')) {
+            syncAdminModalState();
+            if (auth?.admin) loadAdminDashboard();
           }
         });
-      }
-
-      if (dom.profileLogoutBtn) {
-        dom.profileLogoutBtn.addEventListener('click', async () => {
-          try {
-            await signOutAccount();
-            state.user = null;
-            state.userProfile = null;
-            updateAccountUi();
-            closeProfileModal();
-            applyAccessGateState();
-            showToast('Sesión cerrada');
-          } catch (err) {
-            showToast(`Error: ${err?.message || 'No se pudo cerrar sesión'}`);
-          }
-        });
+        if (state?.admin) syncAdminModalState();
+      } catch {
+        // Admin panel is optional; ignore init failures
       }
     }
 
     /* ==================== Init ==================== */
     function init() {
-      document.body.classList.remove('auth-checking', 'auth-locked');
-      state.authResolved = true;
-      state.user = null;
-      state.userProfile = null;
       updateFavBadge();
       bindEvents();
       initSnowfall();
-      loadProtectedAppData();
+      initStats();
+      initAdminPanel();
+      loadProviders();
+      loadApiConfig();
+      renderHero();
+      startHeroRotation();
+      renderCategoryRail();
+      renderCatalog();
+      loadDiscoverFeed(false);
+      loadTopPlayedFeed(true);
+      maybeShowWelcomeModal();
     }
 
     init();

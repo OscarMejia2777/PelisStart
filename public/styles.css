@@ -661,6 +661,16 @@ a {
   box-shadow: var(--holiday-glow);
 }
 
+.media-card:active {
+  transform: scale(0.955);
+  border-color: rgba(147, 197, 253, 0.85);
+  box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.35), var(--holiday-glow);
+}
+
+.media-card:active .poster-box img {
+  transform: scale(1.04);
+}
+
 .poster-box {
   position: relative;
   aspect-ratio: 2 / 3;
@@ -900,6 +910,64 @@ a {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* ==================== Skeleton Loaders (hielo navideño) ==================== */
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk {
+  border-radius: 8px;
+  background: linear-gradient(
+    100deg,
+    rgba(147, 197, 253, 0.06) 30%,
+    rgba(191, 219, 254, 0.16) 50%,
+    rgba(147, 197, 253, 0.06) 70%
+  );
+  background-size: 220% 100%;
+  animation: skShimmer 1.5s ease-in-out infinite;
+}
+
+.sk-poster {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius) var(--radius) 0 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.sk-poster::after {
+  content: '❄';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  opacity: 0.35;
+}
+
+.sk-line {
+  height: 12px;
+}
+
+.sk-line-title {
+  width: 78%;
+}
+
+.sk-line-meta {
+  width: 52%;
+}
+
+@keyframes skShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
   }
 }
 

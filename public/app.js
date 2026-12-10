@@ -705,7 +705,8 @@ import {
         if (state.isLoadingDiscover) {
           dom.catalogContainer.innerHTML =
             blocks.join('') +
-            `<div class="section-block"><div class="search-status"><span class="spinner" aria-hidden="true"></span><span>Cargando títulos desde ${escapeHtml(state.sourceFilter)}...</span></div></div>`;
+            `<div class="section-block"><div class="section-header"><div class="section-title-wrap"><h2 class="section-title">Catálogo en vivo · ${escapeHtml(state.sourceFilter)}</h2><span class="section-count">Cargando…</span></div></div></div>` +
+            renderSkeletonGrid(8);
           return;
         }
         if (state.discoverSearchOnly) {
@@ -765,14 +766,9 @@ import {
     // Live Discover Grid View
     if (state.section === 'discover' && !query) {
       if (state.isLoadingDiscover) {
-        dom.catalogContainer.innerHTML = `
-            <div class="section-block">
-              <div class="search-status">
-                <span class="spinner" aria-hidden="true"></span>
-                <span>Cargando página ${state.page} desde APIs conectadas...</span>
-              </div>
-            </div>
-          `;
+        dom.catalogContainer.innerHTML =
+          `<div class="section-block"><div class="section-header"><div class="section-title-wrap"><h2 class="section-title">Explorando…</h2><span class="section-count">Página ${state.page} · cargando títulos</span></div></div></div>` +
+          renderSkeletonGrid(18);
         return;
       }
 
@@ -808,14 +804,9 @@ import {
     const isApiGridView = !query && state.section !== 'favorites';
     const isExternalSourceOnly = state.sourceFilter !== 'all' && state.sourceFilter !== 'local';
     if (isApiGridView && state.isLoadingDiscover) {
-      dom.catalogContainer.innerHTML = `
-        <div class="section-block">
-          <div class="search-status">
-            <span class="spinner" aria-hidden="true"></span>
-            <span>Cargando página ${state.page} de ${escapeHtml(state.category === 'Todas' ? 'catálogo' : state.category)}...</span>
-          </div>
-        </div>
-      `;
+      dom.catalogContainer.innerHTML =
+        `<div class="section-block"><div class="section-header"><div class="section-title-wrap"><h2 class="section-title">Cargando ${escapeHtml(state.category === 'Todas' ? 'catálogo' : state.category)}…</h2><span class="section-count">Página ${state.page}</span></div></div></div>` +
+        renderSkeletonGrid(18);
       return;
     }
 
@@ -1025,6 +1016,18 @@ import {
         </form>
       </nav>
     `;
+  }
+
+  function renderSkeletonGrid(count = 12) {
+    const cards = Array.from(
+      { length: count },
+      () => `<div class="skeleton-card" aria-hidden="true">
+        <div class="sk sk-poster"></div>
+        <div class="sk sk-line sk-line-title"></div>
+        <div class="sk sk-line sk-line-meta"></div>
+      </div>`
+    ).join('');
+    return `<div class="section-block"><div class="media-grid">${cards}</div></div>`;
   }
 
   function renderCarouselSection(title, items, categoryLink, rowId, sourceBadge = '', ranked = false) {

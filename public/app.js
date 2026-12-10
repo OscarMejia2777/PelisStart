@@ -23,7 +23,13 @@ import {
   adminGetTitleStats,
   adminListEvents,
 } from './admin.js';
-import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
+import {
+  initDeviceSync,
+  scheduleDeviceSync,
+  getDeviceCode,
+  resolveDeviceCode,
+  setDeviceId,
+} from './device-sync.js';
 
 (() => {
   'use strict';
@@ -185,6 +191,16 @@ import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
     apiTestOutput: document.getElementById('apiTestOutput'),
     clearApisBtn: document.getElementById('clearApisBtn'),
     testApisBtn: document.getElementById('testApisBtn'),
+
+    syncCodeBtn: document.getElementById('syncCodeBtn'),
+    syncModal: document.getElementById('syncModal'),
+    syncModalBackdrop: document.getElementById('syncModalBackdrop'),
+    closeSyncModalBtn: document.getElementById('closeSyncModalBtn'),
+    syncOwnCode: document.getElementById('syncOwnCode'),
+    syncCopyBtn: document.getElementById('syncCopyBtn'),
+    syncCodeInput: document.getElementById('syncCodeInput'),
+    syncClaimBtn: document.getElementById('syncClaimBtn'),
+    syncFeedback: document.getElementById('syncFeedback'),
 
     adventBtn: document.getElementById('adventBtn'),
     welcomeModal: document.getElementById('welcomeModal'),
@@ -1573,6 +1589,64 @@ import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
     document.body.style.overflow = '';
   }
 
+  /* ==================== Sync Code Modal ==================== */
+  async function openSyncModal() {
+    if (!dom.syncModal) return;
+    dom.syncFeedback.textContent = '';
+    dom.syncOwnCode.textContent = 'Cargando…';
+    dom.syncModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+
+    const code = await getDeviceCode();
+    dom.syncOwnCode.textContent = code || 'No disponible';
+  }
+
+  function closeSyncModal() {
+    if (!dom.syncModal) return;
+    dom.syncModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  async function pullDeviceSync() {
+    return initDeviceSync({
+      getLocalTs: getLocalDataTs,
+      onRemoteData: applyRemoteDeviceData,
+    });
+  }
+
+  async function claimSyncCode() {
+    const raw = dom.syncCodeInput.value;
+    if (!raw.trim()) {
+      dom.syncFeedback.textContent = 'Escribe un código primero.';
+      return;
+    }
+    dom.syncClaimBtn.disabled = true;
+    dom.syncFeedback.textContent = 'Verificando…';
+    try {
+      const resolvedId = await resolveDeviceCode(raw);
+      if (!resolvedId) {
+        dom.syncFeedback.textContent = 'Código no válido o inexistente.';
+        return;
+      }
+      setDeviceId(resolvedId);
+      localStorage.setItem(DEVICE_DATA_TS_KEY, '0');
+      dom.syncFeedback.textContent = 'Sincronizando…';
+      const res = await pullDeviceSync();
+      if (res?.adopted) {
+        dom.syncFeedback.textContent = 'Listo: este dispositivo ahora usa los datos del código.';
+        showToast('Datos sincronizados correctamente');
+      } else {
+        dom.syncFeedback.textContent = 'Vinculado. Los datos se sincronizarán en el próximo guardado.';
+        scheduleDeviceSync(buildDeviceSyncPayload);
+      }
+      dom.syncCodeInput.value = '';
+    } catch {
+      dom.syncFeedback.textContent = 'Error de conexión. Intenta de nuevo.';
+    } finally {
+      dom.syncClaimBtn.disabled = false;
+    }
+  }
+
   /* ==================== Events ==================== */
   function bindEvents() {
     window.addEventListener('message', handlePlayerMessage);
@@ -1995,6 +2069,36 @@ import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
     }
     dom.apiModalBackdrop.addEventListener('click', closeApiModal);
     dom.closeApiModalBtn.addEventListener('click', closeApiModal);
+
+    if (dom.syncCodeBtn) {
+      dom.syncCodeBtn.addEventListener('click', openSyncModal);
+    }
+    if (dom.syncModalBackdrop) {
+      dom.syncModalBackdrop.addEventListener('click', closeSyncModal);
+    }
+    if (dom.closeSyncModalBtn) {
+      dom.closeSyncModalBtn.addEventListener('click', closeSyncModal);
+    }
+    if (dom.syncCopyBtn) {
+      dom.syncCopyBtn.addEventListener('click', async () => {
+        const code = dom.syncOwnCode.textContent || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          dom.syncCopyBtn.textContent = 'Copiado';
+          setTimeout(() => { dom.syncCopyBtn.textContent = 'Copiar'; }, 1600);
+        } catch {
+          showToast('No se pudo copiar, selecciona el código manualmente');
+        }
+      });
+    }
+    if (dom.syncClaimBtn) {
+      dom.syncClaimBtn.addEventListener('click', claimSyncCode);
+    }
+    if (dom.syncCodeInput) {
+      dom.syncCodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') claimSyncCode();
+      });
+    }
 
     dom.clearApisBtn.addEventListener('click', async () => {
       try {
@@ -3565,10 +3669,7 @@ import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
       initSnowfall();
       initStats();
       initAdminPanel();
-      initDeviceSync({
-        getLocalTs: getLocalDataTs,
-        onRemoteData: applyRemoteDeviceData,
-      }).then((res) => {
+      pullDeviceSync().then((res) => {
         if (res?.enabled && res.hasRemote && !res.adopted) {
           scheduleDeviceSync(buildDeviceSyncPayload);
         }

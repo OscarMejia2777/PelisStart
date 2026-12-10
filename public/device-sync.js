@@ -84,6 +84,48 @@ export async function initDeviceSync({ getLocalTs, onRemoteData } = {}) {
   }
 }
 
+export function setDeviceId(id) {
+  if (!id) return;
+  deviceId = id;
+  try {
+    localStorage.setItem(DEVICE_ID_KEY, id);
+  } catch {
+    // ignore
+  }
+}
+
+// Returns this device's shareable sync code (PS-XXXX-XXXX), creating it if needed.
+export async function getDeviceCode() {
+  deviceId = getDeviceId();
+  const sb = await ensureClient();
+  if (!sb) return null;
+  try {
+    const { data, error } = await sb.rpc('device_ensure_code', { p_device_id: deviceId });
+    if (error || !data) return null;
+    return String(data);
+  } catch {
+    return null;
+  }
+}
+
+// Resolves another device's share code to its device_id (null if invalid).
+export async function resolveDeviceCode(code) {
+  const sb = await ensureClient();
+  if (!sb) return null;
+  try {
+    let normalized = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (normalized.startsWith('PS') && normalized.length === 10) {
+      normalized = `PS-${normalized.slice(2, 6)}-${normalized.slice(6)}`;
+    }
+    if (!normalized) return null;
+    const { data, error } = await sb.rpc('device_resolve_code', { p_code: normalized });
+    if (error || !data) return null;
+    return String(data);
+  } catch {
+    return null;
+  }
+}
+
 // Debounced push of the current local payload to Supabase.
 export function scheduleDeviceSync(getPayload) {
   if (!deviceId) return;

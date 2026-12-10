@@ -72,6 +72,16 @@
           <span class="admin-pill-label">Stats</span>
         </button>
 
+        <button id="syncCodeBtn" class="admin-pill-btn sync-pill-btn" type="button"
+          title="Código de sincronización (favoritos e historial entre dispositivos)"
+          aria-label="Código de sincronización">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke-linecap="round" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke-linecap="round" />
+          </svg>
+        </button>
+
         <!-- Hamburger Menu Button (Categorías + Navegación móvil) -->
         <button id="mobileMenuBtn" class="hamburger-btn" type="button" aria-label="Abrir menú y categorías"
           aria-expanded="false">
@@ -450,6 +460,48 @@
             <button id="saveApisBtn" class="btn btn-play btn-sm" type="submit">Guardar y aplicar</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Code Modal (código personal para sincronizar entre dispositivos) -->
+  <div id="syncModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-backdrop" id="syncModalBackdrop"></div>
+    <div class="modal-shell sync-modal-shell">
+      <div class="modal-holiday-bar" aria-hidden="true"></div>
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Sincronización</span>
+          <h2 id="syncModalTitle">Tu código personal</h2>
+        </div>
+        <button id="closeSyncModalBtn" class="close-btn" type="button" aria-label="Cerrar sincronización">&times;</button>
+      </div>
+
+      <div class="sync-modal-body">
+        <p class="sync-note">
+          Opcional. Tu código guarda tus favoritos, historial y progreso en la nube.
+          Compártelo para continuar viendo lo mismo en otro navegador o dispositivo.
+        </p>
+
+        <div class="sync-own-block">
+          <span class="sync-label">Tu código</span>
+          <div class="sync-code-row">
+            <code id="syncOwnCode" class="sync-code">—</code>
+            <button id="syncCopyBtn" class="btn btn-glass btn-sm" type="button">Copiar</button>
+          </div>
+        </div>
+
+        <div class="sync-divider"><span>o vincula otro código</span></div>
+
+        <div class="sync-claim-block">
+          <label class="sync-label" for="syncCodeInput">Código de otro dispositivo</label>
+          <div class="sync-code-row">
+            <input id="syncCodeInput" type="text" placeholder="PS-XXXX-XXXX" autocomplete="off"
+              spellcheck="false" />
+            <button id="syncClaimBtn" class="btn btn-play btn-sm" type="button">Vincular</button>
+          </div>
+          <small id="syncFeedback" class="sync-feedback"></small>
+        </div>
       </div>
     </div>
   </div>

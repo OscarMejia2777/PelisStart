@@ -939,6 +939,22 @@ a {
   color: #e2e8f0;
 }
 
+.footer-brave-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.footer-brave-text {
+  font-size: 0.82rem;
+}
+
+.footer-brave-text strong {
+  color: var(--text);
+}
+
 /* ==================== Player Modal ==================== */
 .player-modal {
   position: fixed;

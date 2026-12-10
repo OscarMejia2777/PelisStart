@@ -254,6 +254,13 @@
         <div class="modal-title-group">
           <span id="modalTypeBadge" class="pill-badge pill-accent">Película</span>
           <h2 id="modalTitle">Título</h2>
+          <label class="provider-wrap api-select-wrap">
+            <span>API Reproductor:</span>
+            <select id="embedApiSelect">
+              <option value="playlatinsrc">PlayLatinSRC (Español / Sub)</option>
+              <option value="embed69">Embed69 (Español / Sub)</option>
+            </select>
+          </label>
         </div>
 
         <div class="modal-top-actions">
@@ -310,16 +317,6 @@
 
       <!-- Player Toolbar (Embed API, Language, Mode, Season/Episode, Server) -->
       <div class="player-controls-bar">
-        <div class="control-group">
-          <label class="provider-wrap">
-            <span>API Reproductor:</span>
-            <select id="embedApiSelect">
-              <option value="playlatinsrc">PlayLatinSRC (Español / Sub)</option>
-              <option value="embed69">Embed69 (Español / Sub)</option>
-            </select>
-          </label>
-        </div>
-
         <div id="modalModeGroup" class="control-group">
           <span class="control-label">Modo:</span>
           <div id="modalModeTabs" class="segmented">
@@ -913,7 +910,12 @@
               class="admin-kpi-lbl">Título top</span></div>
           <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiUsers7d">—</span><span
               class="admin-kpi-lbl">Usuarios únicos (7d)</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiBounce">—</span><span
+              class="admin-kpi-lbl">Rebote (7d)</span></div>
+          <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiDepth">—</span><span
+              class="admin-kpi-lbl">Eventos/sesión</span></div>
         </div>
+        <p id="adminComparisonNote" class="admin-note"></p>
 
         <section class="admin-panel">
           <h3>Actividad últimos 7 días</h3>
@@ -974,6 +976,37 @@
           </section>
         </div>
 
+        <div class="admin-cols">
+          <section class="admin-panel">
+            <h3>Búsquedas sin resultado</h3>
+            <ol id="adminEmptySearches" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Títulos más minutos vistos</h3>
+            <ol id="adminTopWatch" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Clicks en tarjetas</h3>
+            <ol id="adminTopClicks" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Horarios pico</h3>
+            <ol id="adminPeakHours" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Fuentes de tráfico</h3>
+            <ol id="adminReferrers" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Errores de proveedor</h3>
+            <ol id="adminProviderErrors" class="admin-stat-list"></ol>
+          </section>
+          <section class="admin-panel">
+            <h3>Fuentes usadas</h3>
+            <ol id="adminProviderUses" class="admin-stat-list"></ol>
+          </section>
+        </div>
+
         <section class="admin-panel">
           <div class="admin-panel-head">
             <h3>Eventos recientes</h3>
@@ -989,6 +1022,7 @@
                 <option value="advent_open">Adviento</option>
               </select>
               <button id="adminRefreshBtn" class="btn btn-glass btn-sm" type="button">Actualizar</button>
+              <button id="adminExportCsvBtn" class="btn btn-glass btn-sm" type="button">Exportar CSV</button>
             </div>
           </div>
           <div class="admin-table-wrap">

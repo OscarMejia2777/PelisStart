@@ -109,7 +109,7 @@ export async function adminGetOverview() {
     sb.from('web_stats').select('stat_key,event_type,label,count,last_seen_at').order('count', { ascending: false }).limit(500),
     sb.from('web_stats')
       .select('stat_key,event_type,label,count,last_seen_at')
-      .or('stat_key.like.device:*,stat_key.like.browser:*,stat_key.like.os:*,stat_key.like.lang:*,stat_key.like.country:*,stat_key.like.city:*')
+      .or('stat_key.like.device:*,stat_key.like.browser:*,stat_key.like.os:*,stat_key.like.lang:*,stat_key.like.country:*,stat_key.like.city:*,stat_key.like.hour:*,stat_key.like.referrer:*,stat_key.like.watch:*,stat_key.like.search_empty:*,stat_key.like.card_click:*,stat_key.like.provider_error:*,stat_key.like.provider_use:*')
       .order('count', { ascending: false })
       .limit(200),
     sb.from('media_play_stats').select('media_id,title,total_plays,last_played_at').order('total_plays', { ascending: false }).limit(10),
@@ -131,7 +131,7 @@ export async function adminListEvents({ eventType = '', limit = 100, days = 0 } 
   const sb = await requireAdmin();
   let q = sb
     .from('web_events')
-    .select('id,session_id,event_type,media_id,media_type,title,query,provider,section,device_type,browser,os,country_code,country,region,city,meta,created_at')
+    .select('id,session_id,event_type,media_id,media_type,title,query,provider,section,device_type,browser,os,screen,lang,tz,country_code,country,region,city,referrer,meta,created_at')
     .order('created_at', { ascending: false })
     .limit(Math.min(500, Math.max(1, limit)));
   if (eventType) q = q.eq('event_type', eventType);
@@ -248,7 +248,7 @@ export async function adminGetTitleStats(mediaId) {
       .from('web_events')
       .select('session_id,event_type,created_at')
       .eq('media_id', cleanId)
-      .in('event_type', ['media_view', 'play'])
+      .in('event_type', ['media_view', 'play', 'play_heartbeat', 'card_click'])
       .order('created_at', { ascending: false })
       .limit(1000),
     sb.from('media_play_stats').select('*').eq('media_id', cleanId).maybeSingle(),
@@ -260,11 +260,15 @@ export async function adminGetTitleStats(mediaId) {
   const playsByDay = new Map();
   let views = 0;
   let plays = 0;
+  let heartbeats = 0;
+  let clicks = 0;
   let firstSeen = null;
   let lastSeen = null;
   for (const ev of events) {
     if (ev.session_id) sessions.add(ev.session_id);
     if (ev.event_type === 'media_view') views += 1;
+    if (ev.event_type === 'card_click') clicks += 1;
+    if (ev.event_type === 'play_heartbeat') heartbeats += 1;
     if (ev.event_type === 'play') {
       plays += 1;
       const k = dayKey(ev.created_at);
@@ -285,12 +289,69 @@ export async function adminGetTitleStats(mediaId) {
     lastPlayedAt: statRes.data?.last_played_at || lastSeen || '',
     views,
     plays,
+    clicks,
+    heartbeats,
+    watchMinutes: Math.round((heartbeats * 30) / 60),
     uniqueSessions: sessions.size,
     firstSeen: firstSeen || '',
     playsByDay: Array.from(playsByDay.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, count]) => ({ date, count })),
   };
+}
+
+// Session depth & bounce rate over the last N days.
+export async function adminGetSessionInsights(days = 7) {
+  const sb = await requireAdmin();
+  const since = new Date(Date.now() - days * 86400000);
+  since.setHours(0, 0, 0, 0);
+  const { data, error } = await sb
+    .from('web_events')
+    .select('session_id,event_type')
+    .gte('created_at', since.toISOString())
+    .limit(2000);
+  if (error) throw error;
+
+  const perSession = new Map();
+  for (const r of Array.isArray(data) ? data : []) {
+    if (!r.session_id) continue;
+    const s = perSession.get(r.session_id) || { events: 0, pageViews: 0 };
+    s.events += 1;
+    if (r.event_type === 'page_view') s.pageViews += 1;
+    perSession.set(r.session_id, s);
+  }
+  const sessions = perSession.size;
+  if (!sessions) return { sessions: 0, bounceRate: 0, avgEvents: 0, avgPageViews: 0 };
+  let bounced = 0;
+  let totalEvents = 0;
+  let totalPageViews = 0;
+  for (const s of perSession.values()) {
+    totalEvents += s.events;
+    totalPageViews += s.pageViews;
+    if (s.events <= 1) bounced += 1;
+  }
+  return {
+    sessions,
+    bounceRate: Math.round((bounced / sessions) * 100),
+    avgEvents: Math.round((totalEvents / sessions) * 10) / 10,
+    avgPageViews: Math.round((totalPageViews / sessions) * 10) / 10,
+  };
+}
+
+// Last 7 days vs previous 7 days comparison.
+export async function adminGetPeriodComparison() {
+  const sb = await requireAdmin();
+  const now = Date.now();
+  const d7 = new Date(now - 7 * 86400000).toISOString();
+  const d14 = new Date(now - 14 * 86400000).toISOString();
+  const [cur, prev] = await Promise.all([
+    sb.from('web_events').select('session_id', { count: 'exact', head: true }).gte('created_at', d7),
+    sb.from('web_events').select('session_id', { count: 'exact', head: true }).gte('created_at', d14).lt('created_at', d7),
+  ]);
+  const curCount = cur.count ?? 0;
+  const prevCount = prev.count ?? 0;
+  const delta = prevCount > 0 ? Math.round(((curCount - prevCount) / prevCount) * 100) : null;
+  return { current: curCount, previous: prevCount, deltaPct: delta };
 }
 
 export async function adminPurgeStats() {

@@ -18,9 +18,12 @@ import {
   adminGetTodayActivity,
   adminGetWeeklyActivity,
   adminGetUniqueSessions,
+  adminGetSessionInsights,
+  adminGetPeriodComparison,
   adminGetTitleStats,
   adminListEvents,
 } from './admin.js';
+import { initDeviceSync, scheduleDeviceSync } from './device-sync.js';
 
 (() => {
   'use strict';
@@ -36,6 +39,14 @@ import {
     advent: 'pelisstart_advent_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
   };
+
+  const DEVICE_DATA_TS_KEY = 'pelisstart_data_ts_v1';
+  const SYNC_STORAGE_KEYS = new Set([
+    STORAGE_KEYS.favorites,
+    STORAGE_KEYS.history,
+    STORAGE_KEYS.progress,
+    STORAGE_KEYS.watchedEps,
+  ]);
 
   const state = {
     section: 'all', // 'all' | 'movie' | 'serial' | 'discover' | 'favorites'
@@ -65,6 +76,7 @@ import {
     providers: [],
     apiStatus: null,
     heroItems: CATALOG.filter((item) => item.featured),
+    lastPlaybackTick: 0,
     heroIndex: 0,
     heroTimer: null,
     modal: {
@@ -212,6 +224,16 @@ import {
     adminTopLangs: document.getElementById('adminTopLangs'),
     adminTopCountries: document.getElementById('adminTopCountries'),
     adminTopCities: document.getElementById('adminTopCities'),
+    adminKpiBounce: document.getElementById('adminKpiBounce'),
+    adminKpiDepth: document.getElementById('adminKpiDepth'),
+    adminComparisonNote: document.getElementById('adminComparisonNote'),
+    adminEmptySearches: document.getElementById('adminEmptySearches'),
+    adminTopWatch: document.getElementById('adminTopWatch'),
+    adminTopClicks: document.getElementById('adminTopClicks'),
+    adminPeakHours: document.getElementById('adminPeakHours'),
+    adminReferrers: document.getElementById('adminReferrers'),
+    adminProviderErrors: document.getElementById('adminProviderErrors'),
+    adminProviderUses: document.getElementById('adminProviderUses'),
     adminWeeklyChart: document.getElementById('adminWeeklyChart'),
     adminTitleDetailPanel: document.getElementById('adminTitleDetailPanel'),
     adminTitleDetailName: document.getElementById('adminTitleDetailName'),
@@ -223,6 +245,7 @@ import {
     adminDailyVisits: document.getElementById('adminDailyVisits'),
     adminEventTypeFilter: document.getElementById('adminEventTypeFilter'),
     adminRefreshBtn: document.getElementById('adminRefreshBtn'),
+    adminExportCsvBtn: document.getElementById('adminExportCsvBtn'),
     adminEventsBody: document.getElementById('adminEventsBody'),
     adminUserEmail: document.getElementById('adminUserEmail'),
     adminLogoutBtn: document.getElementById('adminLogoutBtn'),
@@ -241,8 +264,52 @@ import {
   function saveJson(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      if (SYNC_STORAGE_KEYS.has(key)) {
+        localStorage.setItem(DEVICE_DATA_TS_KEY, String(Date.now()));
+        scheduleDeviceSync(buildDeviceSyncPayload);
+      }
     } catch {
       // Ignore storage quota issues
+    }
+  }
+
+  function buildDeviceSyncPayload() {
+    return {
+      favorites: Array.from(state.favorites),
+      history: state.history,
+      progress: state.progress,
+      watchedEpisodes: state.watchedEpisodes,
+    };
+  }
+
+  function getLocalDataTs() {
+    return Number(localStorage.getItem(DEVICE_DATA_TS_KEY) || 0) || 0;
+  }
+
+  function applyRemoteDeviceData(data, remoteMs) {
+    try {
+      if (Array.isArray(data?.favorites)) {
+        state.favorites = new Set(data.favorites.filter((id) => typeof id === 'string'));
+        saveJson(STORAGE_KEYS.favorites, Array.from(state.favorites));
+      }
+      if (Array.isArray(data?.history)) {
+        state.history = data.history;
+        saveJson(STORAGE_KEYS.history, state.history);
+      }
+      if (data?.progress && typeof data.progress === 'object') {
+        state.progress = data.progress;
+        saveJson(STORAGE_KEYS.progress, state.progress);
+      }
+      if (data?.watched_episodes && typeof data.watched_episodes === 'object') {
+        state.watchedEpisodes = data.watched_episodes;
+        saveJson(STORAGE_KEYS.watchedEps, state.watchedEpisodes);
+      }
+      localStorage.setItem(DEVICE_DATA_TS_KEY, String(remoteMs || Date.now()));
+      updateFavBadge();
+      renderCatalog();
+      if (state.modal?.item) syncModalFavBtn();
+    } catch {
+      // Remote sync is best-effort; local data stays intact on failure.
     }
   }
 
@@ -1028,6 +1095,9 @@ import {
       const data = await res.json();
       state.remoteResults = Array.isArray(data.results) ? data.results : [];
       state.remoteSources = Array.isArray(data.sources) ? data.sources : [];
+      if (state.remoteResults.length === 0) {
+        trackEvent('search_empty', { query: trimmed });
+      }
     } catch {
       if (reqId !== searchReqCounter) return;
       state.remoteResults = [];
@@ -1423,11 +1493,22 @@ import {
       dom.telemetryState.textContent = 'En pausa';
     } else if (msgType === 'playlatinsrc:sourceused') {
       const srcLabel = event.data.source || event.data.server || event.data.version || '';
-      if (srcLabel) dom.telemetrySource.textContent = `Fuente: ${srcLabel}`;
+      if (srcLabel) {
+        dom.telemetrySource.textContent = `Fuente: ${srcLabel}`;
+        if (state.modal.item) {
+          trackEvent('provider_use', {
+            media_id: state.modal.item.id,
+            media_type: state.modal.item.type === 'serial' ? 'serial' : 'movie',
+            title: state.modal.item.title || state.modal.item.id,
+            provider: String(srcLabel).slice(0, 48),
+          });
+        }
+      }
     } else if (msgType === 'playlatinsrc:timeupdate') {
       const cur = Number(event.data.currentTime ?? event.data.time ?? 0);
       const dur = Number(event.data.duration ?? 0);
       if (cur > 0) {
+        state.lastPlaybackTick = Date.now();
         dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
         if (Math.floor(cur) % 5 === 0) {
           savePlaybackProgress(state.modal.item.id, cur, dur);
@@ -1435,6 +1516,14 @@ import {
       }
     } else if (msgType === 'playlatinsrc:error') {
       dom.telemetryState.textContent = 'Error en fuente actual — prueba otro servidor';
+      if (state.modal.item) {
+        trackEvent('provider_error', {
+          media_id: state.modal.item.id,
+          media_type: state.modal.item.type === 'serial' ? 'serial' : 'movie',
+          title: state.modal.item.title || state.modal.item.id,
+          provider: state.modal.provider || state.defaultProvider || 'auto',
+        });
+      }
     } else if (msgType === 'playlatinsrc:close') {
       closePlayer();
     }
@@ -1723,7 +1812,14 @@ import {
       if (card) {
         const id = card.dataset.openId;
         const item = findItemById(id) || state.history.find((h) => h.id === id);
-        if (item) openPlayer(item);
+        if (item) {
+          trackEvent('card_click', {
+            media_id: item.id,
+            media_type: item.type === 'serial' ? 'serial' : 'movie',
+            title: item.title || item.id,
+          });
+          openPlayer(item);
+        }
       }
     });
 
@@ -3175,8 +3271,10 @@ import {
         if (dom.adminTitleDetailBody) {
           dom.adminTitleDetailBody.innerHTML = `
             <div class="admin-title-kpis">
-              <div class="admin-kpi-mini"><strong>${t.totalPlaysStat || t.plays}</strong><span>Reproducciones totales</span></div>
+              <div class="admin-kpi-mini"><strong>${t.totalPlaysStat || t.plays}</strong><span>Reproducciones</span></div>
+              <div class="admin-kpi-mini"><strong>${t.watchMinutes} min</strong><span>Tiempo visto</span></div>
               <div class="admin-kpi-mini"><strong>${t.views}</strong><span>Veces abierto</span></div>
+              <div class="admin-kpi-mini"><strong>${t.clicks}</strong><span>Clicks en tarjeta</span></div>
               <div class="admin-kpi-mini"><strong>${t.uniqueSessions}</strong><span>Sesiones únicas</span></div>
               <div class="admin-kpi-mini"><strong>${t.rating || '—'}</strong><span>Rating</span></div>
             </div>
@@ -3194,11 +3292,13 @@ import {
 
     async function loadAdminDashboard() {
       try {
-        const [overview, today, weekly, users7d] = await Promise.all([
+        const [overview, today, weekly, users7d, insights, comparison] = await Promise.all([
           adminGetOverview(),
           adminGetTodayActivity(),
           adminGetWeeklyActivity(7),
           adminGetUniqueSessions(7),
+          adminGetSessionInsights(7),
+          adminGetPeriodComparison(),
         ]);
         const stats = overview.stats || [];
 
@@ -3211,6 +3311,15 @@ import {
         if (dom.adminKpiTopSearch) dom.adminKpiTopSearch.textContent = topSearch?.label || '—';
         if (dom.adminKpiTopMedia) dom.adminKpiTopMedia.textContent = topMedia?.label || '—';
         if (dom.adminKpiUsers7d) dom.adminKpiUsers7d.textContent = users7d;
+        if (dom.adminKpiBounce) dom.adminKpiBounce.textContent = `${insights.bounceRate}%`;
+        if (dom.adminKpiDepth) dom.adminKpiDepth.textContent = insights.avgEvents;
+        if (dom.adminComparisonNote) {
+          const sign = comparison.deltaPct === null ? '' : comparison.deltaPct >= 0 ? ' ▲' : ' ▼';
+          const color = comparison.deltaPct === null ? '' : comparison.deltaPct >= 0 ? 'color:#86efac' : 'color:#fca5a5';
+          dom.adminComparisonNote.innerHTML =
+            `Eventos últimos 7 días: <strong>${comparison.current}</strong> ` +
+            `(semana anterior: ${comparison.previous}${comparison.deltaPct === null ? '' : ` · <span style="${color}">${Math.abs(comparison.deltaPct)}%${sign}</span>`})`;
+        }
 
         renderAdminStatList(dom.adminTopDevices, statRows(stats, 'device:', 8).map((r) => ({ ...r, label: r.label === 'movil' ? 'Móvil' : r.label === 'tablet' ? 'Tablet' : r.label === 'desktop' ? 'Desktop' : r.label })), 'Sin datos');
         renderAdminStatList(dom.adminTopBrowsers, statRows(stats, 'browser:', 8), 'Sin datos');
@@ -3218,6 +3327,25 @@ import {
         renderAdminStatList(dom.adminTopLangs, statRows(stats, 'lang:', 8), 'Sin datos');
         renderAdminStatList(dom.adminTopCountries, statRows(stats, 'country:', 15), 'Sin datos');
         renderAdminStatList(dom.adminTopCities, statRows(stats, 'city:', 15), 'Sin datos');
+
+        // Contenido: búsquedas vacías, minutos vistos, clicks, horarios, tráfico y salud de providers.
+        const watchRows = statRows(stats, 'watch:', 12).map((r) => ({
+          ...r,
+          label: `${r.label} · ~${Math.round((Number(r.count) || 0) * 30 / 60)} min`,
+        }));
+        renderAdminStatList(dom.adminEmptySearches, statRows(stats, 'search_empty:', 12), 'Toda búsqueda encuentra contenido');
+        renderAdminStatList(dom.adminTopWatch, watchRows, 'Sin reproducciones aún');
+        renderAdminStatList(dom.adminTopClicks, statRows(stats, 'card_click:', 12), 'Sin clicks aún');
+        renderAdminStatList(
+          dom.adminPeakHours,
+          statRows(stats, 'hour:', 24)
+            .sort((a, b) => String(a.label).localeCompare(String(b.label)))
+            .map((r) => ({ ...r, label: r.label })),
+          'Sin visitas aún'
+        );
+        renderAdminStatList(dom.adminReferrers, statRows(stats, 'referrer:', 12), 'Sin datos (tráfico directo)');
+        renderAdminStatList(dom.adminProviderErrors, statRows(stats, 'provider_error:', 12), 'Sin errores registrados');
+        renderAdminStatList(dom.adminProviderUses, statRows(stats, 'provider_use:', 12), 'Sin datos');
 
         renderAdminWeeklyChart(weekly);
         renderAdminStatList(dom.adminTopSearches, statRows(stats, 'search:', 12), 'Nadie ha buscado todavía');
@@ -3369,6 +3497,41 @@ import {
         });
       }
 
+      if (dom.adminExportCsvBtn) {
+        dom.adminExportCsvBtn.addEventListener('click', async () => {
+          try {
+            const eventType = dom.adminEventTypeFilter?.value || '';
+            const events = await adminListEvents({ eventType, limit: 500 });
+            if (!events.length) {
+              showToast('No hay eventos para exportar');
+              return;
+            }
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const header = ['created_at', 'event_type', 'session_id', 'media_id', 'media_type', 'title', 'query', 'provider', 'section', 'device_type', 'browser', 'os', 'screen', 'lang', 'tz', 'country_code', 'country', 'region', 'city'];
+            const lines = [header.join(',')];
+            for (const ev of events) {
+              lines.push(
+                [
+                  ev.created_at, ev.event_type, ev.session_id, ev.media_id, ev.media_type,
+                  ev.title, ev.query, ev.provider, ev.section, ev.device_type, ev.browser,
+                  ev.os, ev.screen, ev.lang, ev.tz, ev.country_code, ev.country, ev.region, ev.city,
+                ].map(esc).join(',')
+              );
+            }
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `pelisstart-eventos-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(`CSV exportado (${events.length} eventos)`);
+          } catch (err) {
+            showToast(`Error exportando: ${err?.message || err}`);
+          }
+        });
+      }
+
       if (dom.adminEventTypeFilter) {
         dom.adminEventTypeFilter.addEventListener('change', loadAdminEvents);
       }
@@ -3402,6 +3565,14 @@ import {
       initSnowfall();
       initStats();
       initAdminPanel();
+      initDeviceSync({
+        getLocalTs: getLocalDataTs,
+        onRemoteData: applyRemoteDeviceData,
+      }).then((res) => {
+        if (res?.enabled && res.hasRemote && !res.adopted) {
+          scheduleDeviceSync(buildDeviceSyncPayload);
+        }
+      });
       loadProviders();
       loadApiConfig();
       renderHero();
@@ -3411,6 +3582,24 @@ import {
       loadDiscoverFeed(false);
       loadTopPlayedFeed(true);
       maybeShowWelcomeModal();
+      startPlaybackHeartbeat();
+    }
+
+    // Watch-time heartbeat: ~1 evento cada 30s mientras el video realmente avanza.
+    function startPlaybackHeartbeat() {
+      setInterval(() => {
+        const item = state.modal?.item;
+        if (!item || !dom.playerModal || dom.playerModal.classList.contains('hidden')) return;
+        if (Date.now() - (state.lastPlaybackTick || 0) > 15000) return;
+        const bucket = Math.floor(Date.now() / 30000);
+        trackEvent('play_heartbeat', {
+          media_id: item.id,
+          media_type: item.type === 'serial' ? 'serial' : 'movie',
+          title: item.title || item.id,
+          provider: state.modal.provider || state.defaultProvider || 'auto',
+          meta: { season: state.modal.season || 1, episode: state.modal.episode || 1 },
+        }, `hb:${item.id}:${bucket}`);
+      }, 30000);
     }
 
     init();

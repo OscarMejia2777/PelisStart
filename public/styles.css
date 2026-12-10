@@ -1139,6 +1139,21 @@ a {
 
 .custom-options {
   margin-left: auto;
+  display: none !important;
+}
+
+.player-controls-bar:not(:has(.control-group:not(.hidden):not(.custom-options))) {
+  display: none;
+}
+
+.api-select-wrap {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+}
+
+.api-select-wrap select {
+  padding: 4px 8px;
+  font-size: 0.78rem;
 }
 
 .episode-picker {
@@ -3936,4 +3951,53 @@ a {
 .admin-day-bar span {
   font-size: 0.62rem;
   color: var(--text-muted);
+}
+
+/* ==================== Player Modal: fullscreen on desktop ==================== */
+@media (min-width: 861px) {
+  #playerModal.player-modal {
+    padding: 0;
+  }
+
+  #playerModal .modal-shell {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+  }
+
+  #playerModal .player-viewport {
+    flex: 1 1 0;
+    aspect-ratio: auto;
+    min-height: 56vh;
+    max-height: none;
+  }
+
+  #playerModal .modal-details {
+    flex-shrink: 0;
+    max-height: 26vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+
+  #playerModal .modal-details::-webkit-scrollbar {
+    width: 7px;
+  }
+
+  #playerModal .modal-details::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+  }
+
+  #playerModal .episodes-panel {
+    flex-shrink: 0;
+    max-height: 42vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
 }

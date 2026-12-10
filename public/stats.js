@@ -173,8 +173,9 @@ export function isStatsEnabled() {
 }
 
 // Fire-and-forget event tracking with light dedupe (same type+key once per minute).
-export function trackEvent(eventType, fields = {}) {
-  const key = `${eventType}:${fields.query || fields.media_id || fields.provider || fields.section || ''}`;
+// Pass a custom dedupeKey for periodic events (e.g. heartbeats) that must repeat.
+export function trackEvent(eventType, fields = {}, dedupeKey = null) {
+  const key = dedupeKey || `${eventType}:${fields.query || fields.media_id || fields.provider || fields.section || ''}`;
   const now = Date.now();
   if (lastSentAt.get(key) && now - lastSentAt.get(key) < DEDUPE_MS) return;
   lastSentAt.set(key, now);
@@ -193,13 +194,25 @@ export function trackEvent(eventType, fields = {}) {
       query: sanitizeText(fields.query, 120),
       provider: sanitizeText(fields.provider, 64),
       section: sanitizeText(fields.section, 32),
+      referrer: sanitizeText(fields.referrer, 120),
       meta: fields.meta && typeof fields.meta === 'object' ? fields.meta : {},
     });
   })();
 }
 
+function referrerDomain() {
+  try {
+    if (!document.referrer) return '';
+    const host = new URL(document.referrer).hostname.replace(/^www\./, '');
+    return host === location.hostname ? '' : sanitizeText(host, 120);
+  } catch {
+    return '';
+  }
+}
+
 export function trackPageView() {
   trackEvent('page_view', {
+    referrer: referrerDomain(),
     meta: { referrer: sanitizeText(document.referrer, 300), path: sanitizeText(location.pathname, 120) },
   });
 }

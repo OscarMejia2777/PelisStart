@@ -162,9 +162,13 @@ const ADBLOCK_INJECTED_JS = `
     function sandboxChildIframes() {
       if (isDownloadPath()) return;
       try {
+        // Embed69 se niega a reproducir dentro de iframes con sandbox
+        if (location.hostname.indexOf('embed69.org') !== -1) return;
         var iframes = document.querySelectorAll('iframe');
         for (var i = 0; i < iframes.length; i++) {
           var ifr = iframes[i];
+          var src = ifr.getAttribute('src') || '';
+          if (src.indexOf('embed69.org') !== -1) continue;
           if (!ifr.hasAttribute('sandbox')) {
             ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
           }

@@ -47,6 +47,7 @@ import {
     provider: 'pelisstart_provider_v1',
     advent: 'pelisstart_advent_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
+    braveTipDismissed: 'pelisstart_brave_tip_v1',
     appVersion: 'pelisstart_app_version_v1',
   };
 
@@ -165,6 +166,8 @@ import {
     applyCustomBtn: document.getElementById('applyCustomBtn'),
     embedIframe: document.getElementById('embedIframe'),
     playerTelemetry: document.getElementById('playerTelemetry'),
+    braveTip: document.getElementById('braveTip'),
+    braveTipClose: document.getElementById('braveTipClose'),
     telemetryState: document.getElementById('telemetryState'),
     telemetrySource: document.getElementById('telemetrySource'),
     telemetryTime: document.getElementById('telemetryTime'),
@@ -1278,9 +1281,14 @@ import {
     if (state.modal.mode !== 'download') {
       dom.embedIframe.style.minHeight = '';
     }
-    // Sandbox anti-anuncios estricto (estilo Brave): bloquea window.open, popups y redirecciones del marco principal
-    dom.embedIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
     const url = buildEmbedUrl();
+    // Embed69 rechaza reproducir dentro de iframes con sandbox; solo lo aplicamos a PlayLatinSRC
+    if (state.modal.embedApi === 'embed69') {
+      dom.embedIframe.removeAttribute('sandbox');
+    } else {
+      // Sandbox anti-anuncios estricto (estilo Brave): bloquea window.open, popups y redirecciones del marco principal
+      dom.embedIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+    }
     dom.embedIframe.src = url;
   }
 
@@ -1917,6 +1925,13 @@ import {
       renderCatalog();
       dom.searchInput.focus();
     });
+
+    if (dom.braveTipClose) {
+      dom.braveTipClose.addEventListener('click', () => {
+        dom.braveTip.classList.add('hidden');
+        localStorage.setItem(STORAGE_KEYS.braveTipDismissed, '1');
+      });
+    }
 
     // Hero actions
     dom.heroPlayBtn.addEventListener('click', () => {
@@ -3848,6 +3863,9 @@ import {
       loadDiscoverFeed(false);
       loadTopPlayedFeed(true);
       maybeShowWelcomeModal();
+      if (localStorage.getItem(STORAGE_KEYS.braveTipDismissed) && dom.braveTip) {
+        dom.braveTip.classList.add('hidden');
+      }
       checkAppVersion();
       startPlaybackHeartbeat();
     }

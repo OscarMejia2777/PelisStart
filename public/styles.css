@@ -1205,6 +1205,75 @@ a {
   display: block;
 }
 
+.brave-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(251, 84, 43, 0.14), rgba(251, 84, 43, 0.05));
+  border: 1px solid rgba(251, 84, 43, 0.4);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.brave-tip-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.brave-tip-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.brave-tip-text strong {
+  color: var(--text);
+}
+
+.brave-tip-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.brave-tip-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #fff;
+  background: #fb542b;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.brave-tip-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.brave-tip-close {
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+
+.brave-tip-close:hover {
+  color: var(--text);
+}
+
+.brave-tip.hidden {
+  display: none;
+}
+
 .modal-details {
   padding: 16px 18px 20px;
   display: flex;

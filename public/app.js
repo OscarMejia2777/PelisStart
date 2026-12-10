@@ -193,9 +193,13 @@ import {
     partyRoomView: document.getElementById('partyRoomView'),
     partyNameInput: document.getElementById('partyNameInput'),
     partyCreateBtn: document.getElementById('partyCreateBtn'),
+    partyJoinToggleBtn: document.getElementById('partyJoinToggleBtn'),
+    partyJoinRow: document.getElementById('partyJoinRow'),
     partyJoinInput: document.getElementById('partyJoinInput'),
     partyJoinBtn: document.getElementById('partyJoinBtn'),
     partyStatusText: document.getElementById('partyStatusText'),
+    partyInviteBanner: document.getElementById('partyInviteBanner'),
+    partyInviteCode: document.getElementById('partyInviteCode'),
     partyCodeText: document.getElementById('partyCodeText'),
     partyCopyBtn: document.getElementById('partyCopyBtn'),
     partyLeaveBtn: document.getElementById('partyLeaveBtn'),
@@ -203,6 +207,11 @@ import {
     partyChatLog: document.getElementById('partyChatLog'),
     partyChatForm: document.getElementById('partyChatForm'),
     partyChatInput: document.getElementById('partyChatInput'),
+    partyLiveBar: document.getElementById('partyLiveBar'),
+    partyLiveCode: document.getElementById('partyLiveCode'),
+    partyLiveCount: document.getElementById('partyLiveCount'),
+    partyLiveChatBtn: document.getElementById('partyLiveChatBtn'),
+    partyChatInline: document.getElementById('partyChatInline'),
     telemetryState: document.getElementById('telemetryState'),
     telemetrySource: document.getElementById('telemetrySource'),
     telemetryTime: document.getElementById('telemetryTime'),
@@ -1563,6 +1572,8 @@ import {
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    syncPartyBtn();
+    syncPartyLiveBar();
     syncPartyMediaHeartbeat();
   }
 
@@ -1627,10 +1638,16 @@ import {
       const cur = Number(event.data.currentTime ?? event.data.time ?? 0);
       const dur = Number(event.data.duration ?? 0);
       if (cur > 0) {
+        const prevPlaybackTime = state.lastPlaybackTime || 0;
+        const timeJump = cur - prevPlaybackTime;
         state.lastPlaybackTick = Date.now();
         state.lastPlaybackTime = cur;
         dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
         partyBroadcastTick();
+        // Detecta seeks manuales (salto brusco) y los retransmite al instante
+        if (Math.abs(timeJump) > 2.5) {
+          partyBroadcastSeek(cur);
+        }
         if (Math.floor(cur) % 5 === 0) {
           savePlaybackProgress(state.modal.item.id, cur, dur);
         }
@@ -1825,13 +1842,26 @@ import {
   /* ==================== Watch Party (Sala de cine) ==================== */
   let lastPartyTickSent = 0;
   let pendingPartyJoinCode = null;
+  let partyInviteCode = null;
+  let partyMemberCount = 0;
+  let partyJoinExpanded = false;
+
+  function syncPartyLiveBar() {
+    if (!dom.partyLiveBar) return;
+    const active = partyIsActive();
+    dom.partyLiveBar.classList.toggle('hidden', !active);
+    dom.partyChatInline?.classList.toggle('hidden', !active);
+    if (active) {
+      dom.partyLiveCode.textContent = getRoomCode();
+      dom.partyLiveCount.textContent = `${partyMemberCount} en la sala`;
+    }
+  }
 
   function partyIsActive() {
     return Boolean(getRoomCode());
   }
 
-  function appendPartyChat(name, text, opts = {}) {
-    if (!dom.partyChatLog) return;
+  function buildPartyChatNode(name, text, opts = {}) {
     const wrap = document.createElement('div');
     if (opts.system) {
       wrap.className = 'party-chat-msg is-system';
@@ -1845,8 +1875,16 @@ import {
       wrap.appendChild(nameEl);
       wrap.appendChild(document.createTextNode(text));
     }
-    dom.partyChatLog.appendChild(wrap);
-    dom.partyChatLog.scrollTop = dom.partyChatLog.scrollHeight;
+    return wrap;
+  }
+
+  function appendPartyChat(name, text, opts = {}) {
+    const logs = document.querySelectorAll('.party-chat-log');
+    if (!logs.length) return;
+    logs.forEach((log) => {
+      log.appendChild(buildPartyChatNode(name, text, opts));
+      log.scrollTop = log.scrollHeight;
+    });
   }
 
   function renderPartyMembers(presenceState) {
@@ -1871,6 +1909,8 @@ import {
           })
           .join('')
       : '<span class="party-hint" style="margin:0;">Esperando a que entren…</span>';
+    partyMemberCount = members.length;
+    syncPartyLiveBar();
   }
 
   function openPartyModal() {
@@ -1884,17 +1924,36 @@ import {
   function closePartyModal() {
     if (!dom.partyModal) return;
     dom.partyModal.classList.add('hidden');
+    partyInviteCode = null;
+    partyJoinExpanded = false;
     if (dom.playerModal.classList.contains('hidden')) document.body.style.overflow = '';
+  }
+
+  function syncPartyBtn() {
+    if (dom.partyBtn) {
+      dom.partyBtn.classList.toggle('is-in-room', partyIsActive());
+    }
   }
 
   function renderPartyPanel() {
     const inRoom = partyIsActive();
+    syncPartyBtn();
+    syncPartyLiveBar();
     dom.partySetupView.classList.toggle('hidden', inRoom);
     dom.partyRoomView.classList.toggle('hidden', !inRoom);
     dom.partyStatusText.textContent = '';
     if (inRoom) {
       dom.partyCodeText.textContent = getRoomCode();
       dom.partyNameInput.value = getPartyName();
+    } else {
+      const inviteMode = Boolean(partyInviteCode);
+      dom.partyInviteBanner?.classList.toggle('hidden', !inviteMode);
+      if (inviteMode && dom.partyInviteCode) {
+        dom.partyInviteCode.textContent = partyInviteCode;
+      }
+      dom.partyCreateBtn?.classList.toggle('hidden', inviteMode);
+      dom.partyJoinToggleBtn?.classList.toggle('hidden', inviteMode);
+      dom.partyJoinRow?.classList.toggle('hidden', !(inviteMode || partyJoinExpanded));
     }
   }
 
@@ -1933,6 +1992,7 @@ import {
     }
     const who = getPartyName() || 'Alguien';
     appendPartyChat(null, `${who} se unió a la sala.`, { system: true });
+    partyInviteCode = null;
     renderPartyPanel();
   }
 
@@ -1940,6 +2000,8 @@ import {
     await leaveRoom();
     stopMediaHeartbeat();
     if (dom.partyChatLog) dom.partyChatLog.innerHTML = '';
+    partyInviteCode = null;
+    partyMemberCount = 0;
     renderPartyPanel();
     appendPartyChat(null, 'Saliste de la sala.', { system: true });
   }
@@ -1993,6 +2055,11 @@ import {
       action,
       time: state.lastPlaybackTime || 0,
     });
+  }
+
+  function partyBroadcastSeek(time) {
+    if (!partyIsActive() || !getIsHost() || !state.modal.item) return;
+    partyBroadcast('state', { mid: state.modal.item.id, action: 'seek', time });
   }
 
   function partyBroadcastTick(force = false) {
@@ -2076,6 +2143,13 @@ import {
     if (dom.partyCreateBtn) {
       dom.partyCreateBtn.addEventListener('click', handlePartyCreate);
     }
+    if (dom.partyJoinToggleBtn) {
+      dom.partyJoinToggleBtn.addEventListener('click', () => {
+        partyJoinExpanded = true;
+        renderPartyPanel();
+        dom.partyJoinInput?.focus();
+      });
+    }
     if (dom.partyJoinBtn) {
       dom.partyJoinBtn.addEventListener('click', handlePartyJoin);
     }
@@ -2098,18 +2172,22 @@ import {
     if (dom.partyLeaveBtn) {
       dom.partyLeaveBtn.addEventListener('click', handlePartyLeave);
     }
-    if (dom.partyChatForm) {
-      dom.partyChatForm.addEventListener('submit', (e) => {
+    if (dom.partyLiveChatBtn) {
+      dom.partyLiveChatBtn.addEventListener('click', openPartyModal);
+    }
+    document.querySelectorAll('.party-chat-form').forEach((form) => {
+      form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const text = dom.partyChatInput.value.trim();
+        const input = form.querySelector('.party-chat-input');
+        const text = input?.value.trim();
         if (!text) return;
         const name = getPartyName() || 'Invitado';
         if (!getPartyName()) setPartyName(name);
         partyBroadcast('chat', { name, text });
         appendPartyChat(name, text, { self: true });
-        dom.partyChatInput.value = '';
+        if (input) input.value = '';
       });
-    }
+    });
 
     // Invitación por URL: ?sala=CODE
     try {
@@ -4216,6 +4294,7 @@ import {
       loadTopPlayedFeed(true);
       initWatchParty();
       if (pendingPartyJoinCode) {
+        partyInviteCode = pendingPartyJoinCode;
         dom.partyJoinInput.value = pendingPartyJoinCode;
         pendingPartyJoinCode = null;
         openPartyModal();

@@ -312,6 +312,23 @@
           referrerpolicy="origin"></iframe>
       </div>
 
+      <!-- Barra de sala activa (solo visible en watch party) -->
+      <div id="partyLiveBar" class="party-live-bar hidden">
+        <span class="party-live-dot" aria-hidden="true"></span>
+        <span class="party-live-text">Estás en una <strong>sala</strong> · código <strong id="partyLiveCode">------</strong></span>
+        <span id="partyLiveCount" class="party-live-count">0 en la sala</span>
+        <button id="partyLiveChatBtn" class="party-live-chat" type="button">💬 Chat</button>
+      </div>
+
+      <!-- Chat inline de la sala (dentro del reproductor) -->
+      <div id="partyChatInline" class="party-chat-inline hidden">
+        <div class="party-chat-log party-chat-log-sm"></div>
+        <form class="party-chat-form party-chat-form-inline">
+          <input class="party-chat-input" type="text" maxlength="200" placeholder="Mensaje para la sala…" autocomplete="off" />
+          <button type="submit" class="btn btn-accent btn-sm">Enviar</button>
+        </form>
+      </div>
+
       <!-- Anti-ads tip: recomendar Brave Browser -->
       <div id="braveTip" class="brave-tip">
         <span class="brave-tip-icon" aria-hidden="true">🛡️</span>
@@ -414,6 +431,7 @@
       <div class="party-modal-body">
         <!-- Vista: crear / unirse -->
         <div id="partySetupView" class="party-setup">
+          <p id="partyInviteBanner" class="party-invite-banner hidden">🎉 Te invitaron a la sala <strong id="partyInviteCode"></strong> — escribe tu nombre y únete.</p>
           <p class="party-hint">Crea una sala y comparte el código, o únete con el código de un amigo. Todos verán la misma película y el chat es compartido.</p>
           <label class="party-field">
             <span>Tu nombre</span>
@@ -421,10 +439,11 @@
           </label>
           <div class="party-setup-actions">
             <button id="partyCreateBtn" class="btn btn-accent" type="button">🎬 Crear sala</button>
-            <div class="party-join-row">
-              <input id="partyJoinInput" type="text" maxlength="8" placeholder="CÓDIGO" autocomplete="off" />
-              <button id="partyJoinBtn" class="btn btn-glass" type="button">Unirse</button>
-            </div>
+            <button id="partyJoinToggleBtn" class="btn btn-glass" type="button">👥 Unirse a una sala</button>
+          </div>
+          <div id="partyJoinRow" class="party-join-row hidden">
+            <input id="partyJoinInput" type="text" maxlength="8" placeholder="CÓDIGO" autocomplete="off" />
+            <button id="partyJoinBtn" class="btn btn-accent" type="button">Entrar</button>
           </div>
           <p id="partyStatusText" class="party-status"></p>
         </div>

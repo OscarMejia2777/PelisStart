@@ -27,8 +27,11 @@ import {
   initDeviceSync,
   scheduleDeviceSync,
   getDeviceCode,
-  resolveDeviceCode,
-  setDeviceId,
+  getLocalLink,
+  claimDeviceCode,
+  unlinkDevice,
+  getLinkedMembers,
+  unlinkMember,
 } from './device-sync.js';
 
 (() => {
@@ -47,6 +50,7 @@ import {
   };
 
   const DEVICE_DATA_TS_KEY = 'pelisstart_data_ts_v1';
+  const SYNC_LINKED_KEY = 'pelisstart_linked_code_v1';
   const SYNC_STORAGE_KEYS = new Set([
     STORAGE_KEYS.favorites,
     STORAGE_KEYS.history,
@@ -201,6 +205,9 @@ import {
     syncCodeInput: document.getElementById('syncCodeInput'),
     syncClaimBtn: document.getElementById('syncClaimBtn'),
     syncFeedback: document.getElementById('syncFeedback'),
+    syncStatus: document.getElementById('syncStatus'),
+    syncMembers: document.getElementById('syncMembers'),
+    syncUnlinkBtn: document.getElementById('syncUnlinkBtn'),
 
     adventBtn: document.getElementById('adventBtn'),
     welcomeModal: document.getElementById('welcomeModal'),
@@ -1590,15 +1597,52 @@ import {
   }
 
   /* ==================== Sync Code Modal ==================== */
+  function renderSyncStatus(link, members, ownCode) {
+    if (!dom.syncStatus) return;
+    const syncedCode = link?.code || (members.length ? ownCode : '') || '';
+    if (syncedCode) {
+      dom.syncStatus.textContent = `✓ Sincronizado con el código ${syncedCode}`;
+      dom.syncStatus.classList.add('is-linked');
+      dom.syncOwnCode?.classList.add('is-synced');
+    } else {
+      dom.syncStatus.textContent = 'Este navegador usa su propia lista.';
+      dom.syncStatus.classList.remove('is-linked');
+      dom.syncOwnCode?.classList.remove('is-synced');
+    }
+  }
+
+  function renderSyncMembers(members, link) {
+    if (!dom.syncMembers) return;
+    if (link || !members.length) {
+      dom.syncMembers.classList.add('hidden');
+      dom.syncMembers.innerHTML = '';
+      return;
+    }
+    dom.syncMembers.classList.remove('hidden');
+    dom.syncMembers.innerHTML = members
+      .map((m) => {
+        const shortId = String(m.member_id || '').slice(-4).toUpperCase();
+        const date = m.created_at
+          ? new Date(m.created_at).toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })
+          : '';
+        return `
+          <div class="sync-member-row" data-member-id="${escapeHtml(m.member_id)}">
+            <span class="sync-member-info">Dispositivo ••••${escapeHtml(shortId)}${date ? ` · ${escapeHtml(date)}` : ''}</span>
+            <button type="button" class="sync-member-remove" data-remove-member="${escapeHtml(m.member_id)}">Quitar</button>
+          </div>`;
+      })
+      .join('');
+  }
+
   async function openSyncModal() {
     if (!dom.syncModal) return;
     dom.syncFeedback.textContent = '';
     dom.syncOwnCode.textContent = 'Cargando…';
+    dom.syncOwnCode.classList.remove('is-synced');
     dom.syncModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
-    const code = await getDeviceCode();
-    dom.syncOwnCode.textContent = code || 'No disponible';
+    await refreshSyncPanel();
   }
 
   function closeSyncModal() {
@@ -1614,6 +1658,18 @@ import {
     });
   }
 
+  async function refreshSyncPanel() {
+    const [code, members] = await Promise.all([getDeviceCode(), getLinkedMembers()]);
+    dom.syncOwnCode.textContent = code || 'No disponible';
+    const link = getLocalLink();
+    renderSyncStatus(link, members, code);
+    renderSyncMembers(members, link);
+    if (dom.syncUnlinkBtn) {
+      dom.syncUnlinkBtn.classList.toggle('hidden', !link);
+    }
+    return { code, members, link };
+  }
+
   async function claimSyncCode() {
     const raw = dom.syncCodeInput.value;
     if (!raw.trim()) {
@@ -1623,27 +1679,48 @@ import {
     dom.syncClaimBtn.disabled = true;
     dom.syncFeedback.textContent = 'Verificando…';
     try {
-      const resolvedId = await resolveDeviceCode(raw);
-      if (!resolvedId) {
-        dom.syncFeedback.textContent = 'Código no válido o inexistente.';
+      const result = await claimDeviceCode(raw);
+      if (!result) {
+        dom.syncFeedback.textContent = 'Código no válido, inexistente o es tu propio código.';
         return;
       }
-      setDeviceId(resolvedId);
+      localStorage.setItem(SYNC_LINKED_KEY, result.code);
       localStorage.setItem(DEVICE_DATA_TS_KEY, '0');
       dom.syncFeedback.textContent = 'Sincronizando…';
       const res = await pullDeviceSync();
       if (res?.adopted) {
-        dom.syncFeedback.textContent = 'Listo: este dispositivo ahora usa los datos del código.';
+        dom.syncFeedback.textContent = `Listo: sincronizado con el código ${result.code}.`;
         showToast('Datos sincronizados correctamente');
       } else {
         dom.syncFeedback.textContent = 'Vinculado. Los datos se sincronizarán en el próximo guardado.';
         scheduleDeviceSync(buildDeviceSyncPayload);
       }
       dom.syncCodeInput.value = '';
+      await refreshSyncPanel();
     } catch {
       dom.syncFeedback.textContent = 'Error de conexión. Intenta de nuevo.';
     } finally {
       dom.syncClaimBtn.disabled = false;
+    }
+  }
+
+  async function selfUnlinkSync() {
+    const hadLink = unlinkDevice();
+    if (!hadLink) return;
+    localStorage.removeItem(SYNC_LINKED_KEY);
+    dom.syncFeedback.textContent = 'Desvinculado. Guardando tu lista en este dispositivo…';
+    scheduleDeviceSync(buildDeviceSyncPayload);
+    await refreshSyncPanel();
+    showToast('Sincronización eliminada en este dispositivo');
+  }
+
+  async function removeLinkedMember(memberId) {
+    const ok = await unlinkMember(memberId);
+    if (ok) {
+      showToast('Dispositivo desvinculado');
+      await refreshSyncPanel();
+    } else {
+      showToast('No se pudo desvincular');
     }
   }
 
@@ -2093,6 +2170,15 @@ import {
     }
     if (dom.syncClaimBtn) {
       dom.syncClaimBtn.addEventListener('click', claimSyncCode);
+    }
+    if (dom.syncUnlinkBtn) {
+      dom.syncUnlinkBtn.addEventListener('click', selfUnlinkSync);
+    }
+    if (dom.syncMembers) {
+      dom.syncMembers.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-member]');
+        if (btn) removeLinkedMember(btn.dataset.removeMember);
+      });
     }
     if (dom.syncCodeInput) {
       dom.syncCodeInput.addEventListener('keydown', (e) => {

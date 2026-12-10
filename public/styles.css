@@ -4116,11 +4116,115 @@ a {
   color: var(--text-muted);
 }
 
+.sync-status {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sync-status.is-linked {
+  color: #86efac;
+}
+
+.sync-code.is-synced {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+.sync-members {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sync-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sync-member-info {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.sync-member-remove {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sync-member-remove:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.sync-unlink-btn {
+  display: block;
+  margin-top: 10px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sync-unlink-btn:hover {
+  color: #fca5a5;
+}
+
 @media (max-width: 640px) {
+  #syncModal.player-modal {
+    padding: 0;
+  }
+
   .sync-modal-shell {
+    width: calc(100vw - 20px);
+    max-width: 480px;
     min-height: 0;
-    max-height: 85vh;
-    margin: 24px auto;
+    max-height: 88vh;
+    margin: 10px auto 20px;
     border-radius: 16px;
+    overflow-y: auto;
+    display: block;
+  }
+
+  .sync-modal-body {
+    padding: 16px 16px 20px;
+    gap: 14px;
+  }
+
+  .sync-code {
+    font-size: 0.98rem;
+    letter-spacing: 0.04em;
+    padding: 10px 8px;
+  }
+
+  .sync-code-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sync-code-row .btn {
+    width: 100%;
+    justify-content: center;
   }
 }

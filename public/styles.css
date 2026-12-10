@@ -4001,3 +4001,16 @@ a {
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   }
 }
+
+/* ==================== Admin Stats Modal: wider on desktop ==================== */
+@media (min-width: 861px) {
+  #adminModal .admin-modal-shell {
+    width: min(94vw, 1480px);
+    max-width: none;
+    max-height: 92vh;
+  }
+
+  #adminModal .admin-cols {
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  }
+}

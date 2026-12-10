@@ -5,6 +5,7 @@ const os = require('os');
 const { URL } = require('url');
 
 const PORT = Number(process.env.PORT) || 8124;
+const APP_VERSION = require('./package.json').version;
 const ROOT = __dirname;
 const PUBLIC_DIR = fs.existsSync(path.join(ROOT, 'public')) ? path.join(ROOT, 'public') : ROOT;
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -1434,6 +1435,11 @@ async function requestHandler(req, res) {
       integrations: formatConfigStatus(cfg),
       supabase: { enabled: supa.enabled },
     });
+    return;
+  }
+
+  if (reqUrl.pathname === '/api/version' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, version: APP_VERSION });
     return;
   }
 

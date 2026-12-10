@@ -47,6 +47,7 @@ import {
     provider: 'pelisstart_provider_v1',
     advent: 'pelisstart_advent_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
+    appVersion: 'pelisstart_app_version_v1',
   };
 
   const DEVICE_DATA_TS_KEY = 'pelisstart_data_ts_v1';
@@ -3165,15 +3166,49 @@ import {
     }
   }
 
+  function isAnyModalOpen() {
+    return (
+      !dom.playerModal.classList.contains('hidden') ||
+      !dom.adventModal.classList.contains('hidden') ||
+      (dom.apiModal && !dom.apiModal.classList.contains('hidden')) ||
+      (dom.syncModal && !dom.syncModal.classList.contains('hidden')) ||
+      (dom.adminModal && !dom.adminModal.classList.contains('hidden'))
+    );
+  }
+
+  // Muestra el cartel de bienvenida cuando el backend reporta una versión
+  // distinta a la última que este navegador vio (nuevo deploy/actualización).
+  async function checkAppVersion() {
+    try {
+      const res = await fetch('/api/version', { cache: 'no-store' });
+      const data = await res.json();
+      const version = String(data?.version || '').trim();
+      if (!version) return;
+      let seen = '';
+      try {
+        seen = localStorage.getItem(STORAGE_KEYS.appVersion) || '';
+      } catch {
+        seen = '';
+      }
+      if (seen === version) return;
+      try {
+        localStorage.setItem(STORAGE_KEYS.appVersion, version);
+      } catch {
+        // ignore
+      }
+      setTimeout(() => {
+        if (!isAnyModalOpen()) openWelcomeModal();
+      }, 900);
+    } catch {
+      // Sin conexión al endpoint de versión: no mostrar nada.
+    }
+  }
+
   function maybeShowWelcomeModal() {
     if (!shouldShowWelcomeModal()) return;
     // Pequeño retraso para que la bienvenida no tape la carga inicial del catálogo
     setTimeout(() => {
-      const anyModalOpen =
-        !dom.playerModal.classList.contains('hidden') ||
-        !dom.adventModal.classList.contains('hidden') ||
-        (dom.apiModal && !dom.apiModal.classList.contains('hidden'));
-      if (!anyModalOpen) openWelcomeModal();
+      if (!isAnyModalOpen()) openWelcomeModal();
     }, 900);
   }
 
@@ -3769,6 +3804,7 @@ import {
       loadDiscoverFeed(false);
       loadTopPlayedFeed(true);
       maybeShowWelcomeModal();
+      checkAppVersion();
       startPlaybackHeartbeat();
     }
 

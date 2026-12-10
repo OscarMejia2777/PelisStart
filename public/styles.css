@@ -1358,6 +1358,228 @@ a {
   display: none;
 }
 
+/* ==================== Watch Party ==================== */
+.party-modal-shell {
+  max-width: min(560px, calc(100vw - 40px));
+}
+
+.party-modal-body {
+  padding: 20px 22px 24px;
+}
+
+.party-hint {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.party-hint strong {
+  color: var(--text);
+}
+
+.party-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.party-field input,
+.party-join-row input,
+.party-chat-form input {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--text);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.party-field input:focus,
+.party-join-row input:focus,
+.party-chat-form input:focus {
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.party-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.party-join-row {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.party-join-row input {
+  flex: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+
+.party-status {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  color: var(--accent-2);
+  min-height: 1.1em;
+}
+
+.party-room-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.party-code-box {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.16), rgba(21, 128, 61, 0.16));
+  border: 1px dashed rgba(251, 191, 36, 0.5);
+}
+
+.party-code-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.party-code-text,
+#partyCodeText {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #fde68a;
+}
+
+.party-members-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.party-members-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.party-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.party-member-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #bbf7d0;
+}
+
+.party-member-chip.is-host {
+  background: rgba(251, 191, 36, 0.15);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.party-chat-log {
+  height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.party-chat-log::-webkit-scrollbar {
+  width: 6px;
+}
+
+.party-chat-log::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+.party-chat-msg {
+  max-width: 82%;
+  padding: 7px 11px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.party-chat-msg .msg-name {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 2px;
+  color: var(--accent-2);
+}
+
+.party-chat-msg.is-self {
+  align-self: flex-end;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  border-bottom-right-radius: 4px;
+}
+
+.party-chat-msg:not(.is-self) {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.party-chat-msg.is-self .msg-name {
+  color: #93c5fd;
+}
+
+.party-chat-msg.is-system {
+  align-self: center;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-style: italic;
+  padding: 2px;
+}
+
+.party-chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.party-chat-form input {
+  flex: 1;
+}
+
 .modal-details {
   padding: 16px 18px 20px;
   display: flex;

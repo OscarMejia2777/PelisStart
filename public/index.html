@@ -292,6 +292,9 @@
           <button id="trailerToggleBtn" class="btn btn-glass btn-sm hidden" type="button">
             <span>Ver tráiler</span>
           </button>
+          <button id="partyBtn" class="btn btn-glass btn-sm" type="button" title="Sala de cine compartida">
+            <span>👥 Sala</span>
+          </button>
           <button id="modalFavBtn" class="btn btn-glass btn-sm" type="button">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <path
@@ -390,6 +393,64 @@
             Si un servidor se ve oscuro, tarda o falla, cambia el selector de <strong>API Reproductor</strong> o elige
             otro <strong>Servidor</strong> arriba.
           </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Watch Party Modal (Sala de cine compartida) -->
+  <div id="partyModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="partyModalTitle">
+    <div class="modal-backdrop" id="partyModalBackdrop"></div>
+    <div class="modal-shell party-modal-shell">
+      <div class="modal-holiday-bar" aria-hidden="true"></div>
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Sala de cine</span>
+          <h2 id="partyModalTitle">Ver juntos 👥</h2>
+        </div>
+        <button id="closePartyBtn" class="close-btn" type="button" aria-label="Cerrar sala">&times;</button>
+      </div>
+
+      <div class="party-modal-body">
+        <!-- Vista: crear / unirse -->
+        <div id="partySetupView" class="party-setup">
+          <p class="party-hint">Crea una sala y comparte el código, o únete con el código de un amigo. Todos verán la misma película y el chat es compartido.</p>
+          <label class="party-field">
+            <span>Tu nombre</span>
+            <input id="partyNameInput" type="text" maxlength="24" placeholder="¿Cómo te llamas?" autocomplete="off" />
+          </label>
+          <div class="party-setup-actions">
+            <button id="partyCreateBtn" class="btn btn-accent" type="button">🎬 Crear sala</button>
+            <div class="party-join-row">
+              <input id="partyJoinInput" type="text" maxlength="8" placeholder="CÓDIGO" autocomplete="off" />
+              <button id="partyJoinBtn" class="btn btn-glass" type="button">Unirse</button>
+            </div>
+          </div>
+          <p id="partyStatusText" class="party-status"></p>
+        </div>
+
+        <!-- Vista: dentro de la sala -->
+        <div id="partyRoomView" class="party-room hidden">
+          <div class="party-room-head">
+            <div class="party-code-box">
+              <span class="party-code-label">Código de la sala</span>
+              <strong id="partyCodeText">------</strong>
+            </div>
+            <button id="partyCopyBtn" class="btn btn-glass btn-sm" type="button">🔗 Copiar invitación</button>
+            <button id="partyLeaveBtn" class="btn btn-glass btn-sm" type="button">Salir</button>
+          </div>
+          <p class="party-hint">Comparte el enlace: quien entre verá la misma película y podrá chatear contigo. La sincronía de play/pausa funciona con <strong>PlayLatinSRC</strong>.</p>
+
+          <div class="party-members-wrap">
+            <span class="party-members-label">En la sala:</span>
+            <div id="partyMembers" class="party-members"></div>
+          </div>
+
+          <div id="partyChatLog" class="party-chat-log"></div>
+          <form id="partyChatForm" class="party-chat-form">
+            <input id="partyChatInput" type="text" maxlength="200" placeholder="Escribe un mensaje…" autocomplete="off" />
+            <button type="submit" class="btn btn-accent btn-sm">Enviar</button>
+          </form>
         </div>
       </div>
     </div>

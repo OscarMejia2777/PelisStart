@@ -33,6 +33,20 @@ import {
   getLinkedMembers,
   unlinkMember,
 } from './device-sync.js';
+import {
+  getPartyName,
+  setPartyName,
+  getRoomCode,
+  getIsHost,
+  inviteUrl,
+  createRoom,
+  joinRoom,
+  leaveRoom,
+  broadcast as partyBroadcast,
+  startMediaHeartbeat,
+  stopMediaHeartbeat,
+  setPartyHandlers,
+} from './watch-party.js';
 
 (() => {
   'use strict';
@@ -89,6 +103,8 @@ import {
     apiStatus: null,
     heroItems: CATALOG.filter((item) => item.featured),
     lastPlaybackTick: 0,
+    lastPlaybackTime: 0,
+    lastPlaybackPlaying: true,
     heroIndex: 0,
     heroTimer: null,
     modal: {
@@ -168,6 +184,25 @@ import {
     playerTelemetry: document.getElementById('playerTelemetry'),
     braveTip: document.getElementById('braveTip'),
     braveTipClose: document.getElementById('braveTipClose'),
+
+    partyBtn: document.getElementById('partyBtn'),
+    partyModal: document.getElementById('partyModal'),
+    partyModalBackdrop: document.getElementById('partyModalBackdrop'),
+    closePartyBtn: document.getElementById('closePartyBtn'),
+    partySetupView: document.getElementById('partySetupView'),
+    partyRoomView: document.getElementById('partyRoomView'),
+    partyNameInput: document.getElementById('partyNameInput'),
+    partyCreateBtn: document.getElementById('partyCreateBtn'),
+    partyJoinInput: document.getElementById('partyJoinInput'),
+    partyJoinBtn: document.getElementById('partyJoinBtn'),
+    partyStatusText: document.getElementById('partyStatusText'),
+    partyCodeText: document.getElementById('partyCodeText'),
+    partyCopyBtn: document.getElementById('partyCopyBtn'),
+    partyLeaveBtn: document.getElementById('partyLeaveBtn'),
+    partyMembers: document.getElementById('partyMembers'),
+    partyChatLog: document.getElementById('partyChatLog'),
+    partyChatForm: document.getElementById('partyChatForm'),
+    partyChatInput: document.getElementById('partyChatInput'),
     telemetryState: document.getElementById('telemetryState'),
     telemetrySource: document.getElementById('telemetrySource'),
     telemetryTime: document.getElementById('telemetryTime'),
@@ -1528,6 +1563,7 @@ import {
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    syncPartyMediaHeartbeat();
   }
 
   function closePlayer() {
@@ -1535,6 +1571,11 @@ import {
     dom.embedIframe.src = 'about:blank';
     document.body.style.overflow = '';
     state.modal.item = null;
+    if (dom.partyModal && !dom.partyModal.classList.contains('hidden')) {
+      document.body.style.overflow = 'hidden';
+    }
+    stopMediaHeartbeat();
+    state.lastPlaybackTime = 0;
     if (state.section === 'all' && state.category === 'Todas' && !state.searchQuery.trim()) {
       const scrollY = window.scrollY;
       renderCatalog();
@@ -1562,8 +1603,13 @@ import {
       dom.telemetryState.textContent = 'Reproductor listo';
     } else if (msgType === 'playlatinsrc:play') {
       dom.telemetryState.textContent = 'Reproduciendo';
+      state.lastPlaybackPlaying = true;
+      partyBroadcastPlayback('play');
+      partyBroadcastTick(true);
     } else if (msgType === 'playlatinsrc:pause') {
       dom.telemetryState.textContent = 'En pausa';
+      state.lastPlaybackPlaying = false;
+      partyBroadcastPlayback('pause');
     } else if (msgType === 'playlatinsrc:sourceused') {
       const srcLabel = event.data.source || event.data.server || event.data.version || '';
       if (srcLabel) {
@@ -1582,7 +1628,9 @@ import {
       const dur = Number(event.data.duration ?? 0);
       if (cur > 0) {
         state.lastPlaybackTick = Date.now();
+        state.lastPlaybackTime = cur;
         dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
+        partyBroadcastTick();
         if (Math.floor(cur) % 5 === 0) {
           savePlaybackProgress(state.modal.item.id, cur, dur);
         }
@@ -1771,6 +1819,307 @@ import {
       await refreshSyncPanel();
     } else {
       showToast('No se pudo desvincular');
+    }
+  }
+
+  /* ==================== Watch Party (Sala de cine) ==================== */
+  let lastPartyTickSent = 0;
+  let pendingPartyJoinCode = null;
+
+  function partyIsActive() {
+    return Boolean(getRoomCode());
+  }
+
+  function appendPartyChat(name, text, opts = {}) {
+    if (!dom.partyChatLog) return;
+    const wrap = document.createElement('div');
+    if (opts.system) {
+      wrap.className = 'party-chat-msg is-system';
+      wrap.textContent = text;
+    } else {
+      const isSelf = Boolean(opts.self);
+      wrap.className = `party-chat-msg ${isSelf ? 'is-self' : ''}`;
+      const nameEl = document.createElement('span');
+      nameEl.className = 'msg-name';
+      nameEl.textContent = name || 'Alguien';
+      wrap.appendChild(nameEl);
+      wrap.appendChild(document.createTextNode(text));
+    }
+    dom.partyChatLog.appendChild(wrap);
+    dom.partyChatLog.scrollTop = dom.partyChatLog.scrollHeight;
+  }
+
+  function renderPartyMembers(presenceState) {
+    if (!dom.partyMembers) return;
+    const members = [];
+    const seen = new Set();
+    for (const slots of Object.values(presenceState || {})) {
+      for (const m of Object.values(slots || {})) {
+        const id = m?.id || m?.name || Math.random();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        members.push(m);
+      }
+    }
+    const myName = getPartyName();
+    dom.partyMembers.innerHTML = members.length
+      ? members
+          .map((m) => {
+            const label = m?.name || 'Invitado';
+            const isMe = label === myName;
+            return `<span class="party-member-chip ${getIsHost() && isMe ? 'is-host' : ''}">${escapeHtml(label)}${isMe ? ' (tú)' : ''}</span>`;
+          })
+          .join('')
+      : '<span class="party-hint" style="margin:0;">Esperando a que entren…</span>';
+  }
+
+  function openPartyModal() {
+    if (!dom.partyModal) return;
+    dom.partyNameInput.value = getPartyName();
+    renderPartyPanel();
+    dom.partyModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closePartyModal() {
+    if (!dom.partyModal) return;
+    dom.partyModal.classList.add('hidden');
+    if (dom.playerModal.classList.contains('hidden')) document.body.style.overflow = '';
+  }
+
+  function renderPartyPanel() {
+    const inRoom = partyIsActive();
+    dom.partySetupView.classList.toggle('hidden', inRoom);
+    dom.partyRoomView.classList.toggle('hidden', !inRoom);
+    dom.partyStatusText.textContent = '';
+    if (inRoom) {
+      dom.partyCodeText.textContent = getRoomCode();
+      dom.partyNameInput.value = getPartyName();
+    }
+  }
+
+  function partyErrorText(reason) {
+    if (reason === 'supabase') return 'Realtime no disponible: revisa la configuración de Supabase.';
+    return 'No se pudo conectar a la sala. Intenta de nuevo.';
+  }
+
+  async function handlePartyCreate() {
+    const name = dom.partyNameInput.value.trim();
+    if (name) setPartyName(name);
+    dom.partyStatusText.textContent = 'Creando sala…';
+    const res = await createRoom();
+    if (!res?.ok) {
+      dom.partyStatusText.textContent = partyErrorText(res?.reason);
+      return;
+    }
+    appendPartyChat(null, 'Sala creada. Comparte el código o el enlace de invitación.', { system: true });
+    renderPartyPanel();
+    syncPartyMediaHeartbeat();
+  }
+
+  async function handlePartyJoin() {
+    const name = dom.partyNameInput.value.trim();
+    const code = dom.partyJoinInput.value.trim();
+    if (name) setPartyName(name);
+    if (!code) {
+      dom.partyStatusText.textContent = 'Escribe el código de la sala.';
+      return;
+    }
+    dom.partyStatusText.textContent = 'Uniéndose…';
+    const res = await joinRoom(code);
+    if (!res?.ok) {
+      dom.partyStatusText.textContent = partyErrorText(res?.reason);
+      return;
+    }
+    const who = getPartyName() || 'Alguien';
+    appendPartyChat(null, `${who} se unió a la sala.`, { system: true });
+    renderPartyPanel();
+  }
+
+  async function handlePartyLeave() {
+    await leaveRoom();
+    stopMediaHeartbeat();
+    if (dom.partyChatLog) dom.partyChatLog.innerHTML = '';
+    renderPartyPanel();
+    appendPartyChat(null, 'Saliste de la sala.', { system: true });
+  }
+
+  function sendPlayerCommand(command, args = []) {
+    try {
+      dom.embedIframe.contentWindow?.postMessage(
+        { type: 'playlatinsrc:command', command, args },
+        '*'
+      );
+    } catch {
+      // embed no disponible
+    }
+  }
+
+  function applyPartyPlaybackState(payload) {
+    const mid = payload?.mid;
+    if (!mid || !state.modal.item || state.modal.item.id !== mid) return;
+    const action = payload.action;
+    const time = Number(payload.time) || 0;
+    if (action === 'play') sendPlayerCommand('play');
+    else if (action === 'pause') sendPlayerCommand('pause');
+    else if (action === 'seek') sendPlayerCommand('seek', [time]);
+  }
+
+  function applyPartyTick(payload) {
+    const mid = payload?.mid;
+    if (!mid || !state.modal.item || state.modal.item.id !== mid) return;
+    const remoteTime = Number(payload.time);
+    if (!Number.isFinite(remoteTime)) return;
+    const drift = remoteTime - (state.lastPlaybackTime || 0);
+    const remotePlaying = payload.playing !== false;
+    if (!remotePlaying && state.lastPlaybackPlaying) {
+      sendPlayerCommand('pause');
+      return;
+    }
+    if (remotePlaying && !state.lastPlaybackPlaying) {
+      sendPlayerCommand('play');
+      state.lastPlaybackPlaying = true;
+      return;
+    }
+    if (Math.abs(drift) > 4) {
+      sendPlayerCommand('seek', [remoteTime]);
+    }
+  }
+
+  function partyBroadcastPlayback(action) {
+    if (!partyIsActive() || !getIsHost() || !state.modal.item) return;
+    partyBroadcast('state', {
+      mid: state.modal.item.id,
+      action,
+      time: state.lastPlaybackTime || 0,
+    });
+  }
+
+  function partyBroadcastTick(force = false) {
+    if (!partyIsActive() || !getIsHost() || !state.modal.item) return;
+    const now = Date.now();
+    if (!force && now - lastPartyTickSent < 5000) return;
+    lastPartyTickSent = now;
+    partyBroadcast('tick', {
+      mid: state.modal.item.id,
+      time: state.lastPlaybackTime || 0,
+      playing: state.lastPlaybackPlaying !== false,
+    });
+  }
+
+  function onPartyEvent(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    const t = payload.t;
+    if (t === 'chat') {
+      const text = String(payload.text || '').slice(0, 200).trim();
+      if (!text) return;
+      const name = String(payload.name || 'Alguien').slice(0, 24);
+      appendPartyChat(name, text, { self: name === getPartyName() });
+    } else if (t === 'media') {
+      const item = payload.item;
+      if (item && item.id) {
+        state.customItemsById.set(item.id, item);
+        const who = String(payload.name || 'El host').slice(0, 24);
+        if (!state.modal.item || state.modal.item.id !== item.id) {
+          appendPartyChat(null, `${who} está viendo “${item.title || item.id}”.`, { system: true });
+          openPlayer(item);
+        }
+      }
+    } else if (t === 'state') {
+      applyPartyPlaybackState(payload);
+    } else if (t === 'tick') {
+      applyPartyTick(payload);
+    }
+  }
+
+  function onPartyPresence(presenceState) {
+    renderPartyMembers(presenceState);
+    // El host re-anuncia la película cuando alguien entra (cubre joins tardíos)
+    if (getIsHost() && partyIsActive() && state.modal.item) {
+      partyBroadcast('media', { item: state.modal.item, name: getPartyName() });
+    }
+  }
+
+  function onPartyStatus(status) {
+    if (status === 'error') {
+      dom.partyStatusText.textContent = 'Se perdió la conexión con la sala.';
+      renderPartyPanel();
+    }
+  }
+
+  function syncPartyMediaHeartbeat() {
+    if (getIsHost() && partyIsActive() && state.modal.item) {
+      startMediaHeartbeat(() => ({ item: state.modal.item, name: getPartyName() }));
+      partyBroadcast('media', { item: state.modal.item, name: getPartyName() });
+    } else {
+      stopMediaHeartbeat();
+    }
+  }
+
+  function initWatchParty() {
+    setPartyHandlers({
+      event: onPartyEvent,
+      presence: onPartyPresence,
+      status: onPartyStatus,
+    });
+
+    if (dom.partyBtn) {
+      dom.partyBtn.addEventListener('click', () => {
+        const name = getPartyName();
+        if (name && !dom.partyNameInput.value) dom.partyNameInput.value = name;
+        openPartyModal();
+      });
+    }
+    if (dom.closePartyBtn) dom.closePartyBtn.addEventListener('click', closePartyModal);
+    if (dom.partyModalBackdrop) dom.partyModalBackdrop.addEventListener('click', closePartyModal);
+
+    if (dom.partyCreateBtn) {
+      dom.partyCreateBtn.addEventListener('click', handlePartyCreate);
+    }
+    if (dom.partyJoinBtn) {
+      dom.partyJoinBtn.addEventListener('click', handlePartyJoin);
+    }
+    if (dom.partyJoinInput) {
+      dom.partyJoinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handlePartyJoin();
+      });
+    }
+    if (dom.partyCopyBtn) {
+      dom.partyCopyBtn.addEventListener('click', async () => {
+        const url = inviteUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Enlace de invitación copiado');
+        } catch {
+          window.prompt('Copia el enlace de la sala:', url);
+        }
+      });
+    }
+    if (dom.partyLeaveBtn) {
+      dom.partyLeaveBtn.addEventListener('click', handlePartyLeave);
+    }
+    if (dom.partyChatForm) {
+      dom.partyChatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = dom.partyChatInput.value.trim();
+        if (!text) return;
+        const name = getPartyName() || 'Invitado';
+        if (!getPartyName()) setPartyName(name);
+        partyBroadcast('chat', { name, text });
+        appendPartyChat(name, text, { self: true });
+        dom.partyChatInput.value = '';
+      });
+    }
+
+    // Invitación por URL: ?sala=CODE
+    try {
+      const sala = new URLSearchParams(location.search).get('sala');
+      if (sala) {
+        pendingPartyJoinCode = sala.trim().toUpperCase();
+        history.replaceState(null, '', location.pathname);
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -3865,6 +4214,12 @@ import {
       renderCatalog();
       loadDiscoverFeed(false);
       loadTopPlayedFeed(true);
+      initWatchParty();
+      if (pendingPartyJoinCode) {
+        dom.partyJoinInput.value = pendingPartyJoinCode;
+        pendingPartyJoinCode = null;
+        openPartyModal();
+      }
       maybeShowWelcomeModal();
       if (localStorage.getItem(STORAGE_KEYS.braveTipDismissed) && dom.braveTip) {
         dom.braveTip.classList.add('hidden');

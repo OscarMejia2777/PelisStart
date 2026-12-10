@@ -94,6 +94,10 @@ async function ensureClient() {
   return initPromise;
 }
 
+export async function getSupabaseClient() {
+  return ensureClient();
+}
+
 function normalizeCode(raw) {
   let s = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (s.startsWith('PS') && s.length === 10) {

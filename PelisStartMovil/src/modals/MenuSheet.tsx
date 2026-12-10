@@ -58,7 +58,7 @@ export const MenuSheet = React.memo(function MenuSheet({
   onClose: () => void;
   onOpenApi: () => void;
 }) {
-  const { state, set } = useApp();
+  const { state, set, findItemById } = useApp();
   const insets = useSafeAreaInsets();
   const [isRendered, setIsRendered] = useState(visible);
   const anim = useRef(new Animated.Value(0)).current;
@@ -97,8 +97,42 @@ export const MenuSheet = React.memo(function MenuSheet({
 
   if (!isRendered && !visible) return null;
 
+  const pickExploreCategory = () => {
+    const validIds = new Set(CATEGORIES.map((c) => c.id));
+    const weights = new Map<string, number>();
+    const add = (cats: string[] | undefined, w: number) => {
+      for (const c of cats || []) {
+        if (c === 'Todas' || c === 'Tendencias' || !validIds.has(c)) continue;
+        weights.set(c, (weights.get(c) || 0) + w);
+      }
+    };
+    state.history.forEach((h) => add(h.categories, 2));
+    for (const id of state.favorites) {
+      const item = findItemById(id);
+      if (item) add(item.categories, 1);
+    }
+    const pool: [string, number][] = weights.size
+      ? Array.from(weights.entries())
+      : CATEGORIES.filter((c) => c.id !== 'Todas' && c.id !== 'Tendencias').map((c) => [c.id, 1]);
+    const total = pool.reduce((s, [, w]) => s + w, 0);
+    let roll = Math.random() * total;
+    for (const [cat, w] of pool) {
+      roll -= w;
+      if (roll <= 0) return cat;
+    }
+    return pool[pool.length - 1][0];
+  };
+
   const selectSection = (section: Section) => {
-    set({ section, page: 1 });
+    if (section === 'discover') {
+      set({
+        section,
+        category: pickExploreCategory(),
+        page: 1 + Math.floor(Math.random() * 10),
+      });
+    } else {
+      set({ section, page: 1 });
+    }
     onClose();
   };
 

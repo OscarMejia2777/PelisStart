@@ -1050,6 +1050,44 @@ import {
     `;
   }
 
+  /* ==================== Explore (taste-based random) ==================== */
+  const EXPLORE_EXCLUDED_CATEGORIES = new Set(['Todas', 'Tendencias']);
+
+  function getExploreCategoryWeights() {
+    const validIds = new Set(CATEGORIES.map((c) => c.id));
+    const weights = new Map();
+    const addCategories = (cats, weight) => {
+      for (const cat of cats || []) {
+        if (EXPLORE_EXCLUDED_CATEGORIES.has(cat) || !validIds.has(cat)) continue;
+        weights.set(cat, (weights.get(cat) || 0) + weight);
+      }
+    };
+    state.history.forEach((entry) => addCategories(entry.categories, 2));
+    for (const id of state.favorites) {
+      const item = findItemById(id);
+      if (item) addCategories(item.categories, 1);
+    }
+    return weights;
+  }
+
+  function pickExploreCategory() {
+    const weights = getExploreCategoryWeights();
+    const pool = weights.size
+      ? Array.from(weights.entries())
+      : CATEGORIES.filter((c) => !EXPLORE_EXCLUDED_CATEGORIES.has(c.id)).map((c) => [c.id, 1]);
+    const total = pool.reduce((sum, [, w]) => sum + w, 0);
+    let roll = Math.random() * total;
+    for (const [cat, w] of pool) {
+      roll -= w;
+      if (roll <= 0) return cat;
+    }
+    return pool[pool.length - 1][0];
+  }
+
+  function pickExplorePage() {
+    return 1 + Math.floor(Math.random() * 10);
+  }
+
   /* ==================== Live Discover & Multi-API Search ==================== */
   async function loadDiscoverFeed(showSpinner = false) {
     if (state.sourceFilter === 'local') {
@@ -1759,7 +1797,13 @@ import {
     dom.navLinks.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.section = btn.dataset.section;
-        state.page = 1;
+        if (state.section === 'discover') {
+          state.category = pickExploreCategory();
+          state.page = pickExplorePage();
+          renderCategoryRail();
+        } else {
+          state.page = 1;
+        }
         trackSectionView(state.section);
         dom.navLinks.forEach((b) => b.classList.toggle('active', b.dataset.section === state.section));
         if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');

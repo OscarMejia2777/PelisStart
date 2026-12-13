@@ -2418,7 +2418,8 @@ import {
 
   async function openProfilesModal(manage = false) {
     state.profilesManageMode = Boolean(manage);
-    hideMobileMenu();
+    closeAuthModal();
+    if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
     if (dom.profilesModal) dom.profilesModal.classList.remove('hidden');
     if (!state.profilesCache.length) {
       state.profilesCache = await ensureAccountProfiles();

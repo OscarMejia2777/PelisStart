@@ -1327,14 +1327,16 @@
 
   <!-- Profile Selection / Management Modal (Netflix-style) -->
   <div id="profilesModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profilesModalTitle">
-    <div id="profilesModalBackdrop" class="player-modal-backdrop"></div>
-    <div class="player-modal-shell profiles-modal-shell" role="document">
-      <div class="player-modal-topbar">
-        <span class="player-modal-pill">Perfiles</span>
-        <h2 id="profilesModalTitle">¿Quién está viendo?</h2>
-        <button type="button" id="closeProfilesModalBtn" class="player-modal-close" aria-label="Cerrar perfiles">✕</button>
+    <div id="profilesModalBackdrop" class="modal-backdrop"></div>
+    <div class="modal-shell profiles-modal-shell" role="document">
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Perfiles</span>
+          <h2 id="profilesModalTitle">¿Quién está viendo?</h2>
+        </div>
+        <button type="button" id="closeProfilesModalBtn" class="close-btn" aria-label="Cerrar perfiles">&times;</button>
       </div>
-      <div class="player-modal-body">
+      <div class="profiles-modal-body">
         <div id="profilesGrid" class="profiles-grid"></div>
         <button type="button" id="profilesAddBtn" class="btn btn-glass btn-sm profiles-add-btn">+ Agregar perfil</button>
         <form id="profileForm" class="profile-form hidden">

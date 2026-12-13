@@ -81,6 +81,7 @@ import {
     provider: 'pelisstart_provider_v1',
     advent: 'pelisstart_advent_v1',
     profile: 'pelisstart_profile_v1',
+    adminModal: 'pelisstart_admin_modal_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
     braveTipDismissed: 'pelisstart_brave_tip_v1',
     appVersion: 'pelisstart_app_version_v1',
@@ -113,6 +114,7 @@ import {
     topPlayedItems: [],
     adminRequestsCache: [],
     adminRequestsPage: 1,
+    adminTab: 'stats',
     customItemsById: new Map(),
     discoverItems: [],
     discoverSources: [],
@@ -4710,17 +4712,43 @@ import {
       advent_reset: 'Reset Adviento',
     };
 
+    function saveAdminModalState(tab = 'stats') {
+      try {
+        localStorage.setItem(STORAGE_KEYS.adminModal, JSON.stringify({ open: true, tab }));
+      } catch {
+        // storage unavailable; persistence is best-effort
+      }
+    }
+
+    function clearAdminModalState() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.adminModal);
+      } catch {
+        // ignore
+      }
+    }
+
+    function getAdminModalState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEYS.adminModal) || 'null');
+      } catch {
+        return null;
+      }
+    }
+
     function openAdminModal() {
       if (!dom.adminModal) return;
       if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
       dom.adminModal.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
+      saveAdminModalState(state.adminTab || 'stats');
       syncAdminModalState();
       if (getAdminState().admin) loadAdminDashboard();
     }
 
     function closeAdminModal() {
       if (!dom.adminModal) return;
+      clearAdminModalState();
       dom.adminModal.classList.add('hidden');
       if (
         dom.playerModal.classList.contains('hidden') &&
@@ -4997,6 +5025,10 @@ import {
 
     function switchAdminTab(tab) {
       const isRequests = tab === 'requests';
+      state.adminTab = isRequests ? 'requests' : 'stats';
+      if (dom.adminModal && !dom.adminModal.classList.contains('hidden')) {
+        saveAdminModalState(state.adminTab);
+      }
       dom.adminTabStats?.classList.toggle('hidden', isRequests);
       dom.adminTabRequests?.classList.toggle('hidden', !isRequests);
       dom.adminTabStatsBtn?.classList.toggle('active', !isRequests);
@@ -5186,7 +5218,14 @@ import {
             if (auth?.admin) loadAdminDashboard();
           }
         });
-        if (state?.admin) syncAdminModalState();
+        if (state?.admin) {
+          syncAdminModalState();
+          const saved = getAdminModalState();
+          if (saved?.open && isAdminViewer()) {
+            openAdminModal();
+            if (saved.tab === 'requests') switchAdminTab('requests');
+          }
+        }
       } catch {
         // Admin panel is optional; ignore init failures
       }

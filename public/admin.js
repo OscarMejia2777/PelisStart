@@ -364,3 +364,22 @@ export async function adminPurgeStats() {
     if (r.error) throw r.error;
   }
 }
+
+/* ==================== Account approval requests ==================== */
+
+export async function adminListPendingUsers() {
+  const sb = await requireAdmin();
+  const { data, error } = await sb.rpc('admin_list_pending_users');
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function adminSetUserApproved(userId, approved) {
+  const sb = await requireAdmin();
+  const { error } = await sb.rpc('admin_set_user_approved', {
+    p_user_id: userId,
+    p_approved: Boolean(approved),
+  });
+  if (error) throw error;
+  return true;
+}

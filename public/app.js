@@ -22,10 +22,13 @@ import {
   adminGetPeriodComparison,
   adminGetTitleStats,
   adminListEvents,
+  adminListPendingUsers,
+  adminSetUserApproved,
 } from './admin.js';
 import {
   initDeviceSync,
   scheduleDeviceSync,
+  getDeviceId,
 } from './device-sync.js';
 import {
   initAuth,
@@ -38,7 +41,16 @@ import {
   accountSyncHistory,
   accountSyncProgress,
   accountSyncWatchedEpisodes,
+  accountTrackWatchEvent,
   loadAccountData,
+  fetchUserProfiles,
+  createUserProfile,
+  updateUserProfile,
+  deleteUserProfile,
+  registerUserDevice,
+  listUserDevices,
+  revokeUserDevice,
+  pruneWatchEvents,
 } from './account-sync.js';
 import {
   getPartyName,
@@ -68,6 +80,7 @@ import {
     source: 'pelisstart_source_v1',
     provider: 'pelisstart_provider_v1',
     advent: 'pelisstart_advent_v1',
+    profile: 'pelisstart_profile_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
     braveTipDismissed: 'pelisstart_brave_tip_v1',
     appVersion: 'pelisstart_app_version_v1',
@@ -95,6 +108,7 @@ import {
     history: loadJson(STORAGE_KEYS.history, []),
     progress: loadJson(STORAGE_KEYS.progress, {}),
     watchedEpisodes: loadJson(STORAGE_KEYS.watchedEps, {}),
+    watchEventsSent: new Set(),
     openedAdventDays: new Set(loadJson(STORAGE_KEYS.advent, [])),
     topPlayedItems: [],
     customItemsById: new Map(),
@@ -120,6 +134,11 @@ import {
     pendingAutoSeek: null,
     playbackSessionRestored: false,
     auth: { user: null, ready: false },
+    activeProfile: loadJson(STORAGE_KEYS.profile, null),
+    subscriptionStatus: 'free',
+    profilesCache: [],
+    profilesManageMode: false,
+    profilesPendingSelect: null,
     modal: {
       item: null,
       mode: 'standard', // 'standard' | 'download' | 'trailer'
@@ -284,6 +303,29 @@ import {
     mobileAuthBtn: document.getElementById('mobileAuthBtn'),
     mobileAuthBtnLabel: document.getElementById('mobileAuthBtnLabel'),
     mobileAdminBtn: document.getElementById('mobileAdminBtn'),
+    authManageProfilesBtn: document.getElementById('authManageProfilesBtn'),
+    authRememberDevice: document.getElementById('authRememberDevice'),
+    authDevicesWrap: document.getElementById('authDevicesWrap'),
+    authDevicesList: document.getElementById('authDevicesList'),
+    profilesModal: document.getElementById('profilesModal'),
+    profilesModalBackdrop: document.getElementById('profilesModalBackdrop'),
+    closeProfilesModalBtn: document.getElementById('closeProfilesModalBtn'),
+    profilesGrid: document.getElementById('profilesGrid'),
+    profilesAddBtn: document.getElementById('profilesAddBtn'),
+    profileForm: document.getElementById('profileForm'),
+    pfName: document.getElementById('pfName'),
+    pfAvatarPicker: document.getElementById('pfAvatarPicker'),
+    pfAvatarInput: document.getElementById('pfAvatarInput'),
+    pfKids: document.getElementById('pfKids'),
+    pfPin: document.getElementById('pfPin'),
+    pfEditId: document.getElementById('pfEditId'),
+    pfSaveBtn: document.getElementById('pfSaveBtn'),
+    pfCancelBtn: document.getElementById('pfCancelBtn'),
+    pfFeedback: document.getElementById('pfFeedback'),
+    profilesPinBox: document.getElementById('profilesPinBox'),
+    profilesPinInput: document.getElementById('profilesPinInput'),
+    profilesPinBtn: document.getElementById('profilesPinBtn'),
+    profilesPinFeedback: document.getElementById('profilesPinFeedback'),
 
     adventBtn: document.getElementById('adventBtn'),
     welcomeModal: document.getElementById('welcomeModal'),
@@ -346,6 +388,13 @@ import {
     adminRefreshBtn: document.getElementById('adminRefreshBtn'),
     adminExportCsvBtn: document.getElementById('adminExportCsvBtn'),
     adminEventsBody: document.getElementById('adminEventsBody'),
+    adminTabStatsBtn: document.getElementById('adminTabStatsBtn'),
+    adminTabRequestsBtn: document.getElementById('adminTabRequestsBtn'),
+    adminRequestsBadge: document.getElementById('adminRequestsBadge'),
+    adminTabStats: document.getElementById('adminTabStats'),
+    adminTabRequests: document.getElementById('adminTabRequests'),
+    adminRequestsRefreshBtn: document.getElementById('adminRequestsRefreshBtn'),
+    adminRequestsBody: document.getElementById('adminRequestsBody'),
     adminUserEmail: document.getElementById('adminUserEmail'),
     adminLogoutBtn: document.getElementById('adminLogoutBtn'),
 
@@ -478,7 +527,7 @@ import {
     renderCatalog();
     if (state.auth?.user) {
       const favItem = resolved || findItemById(id) || { id, title: id, type: 'movie' };
-      accountSyncFavorite(favItem, added).catch(() => {});
+      accountSyncFavorite(favItem, added, state.activeProfile?.id || null).catch(() => {});
     }
   }
 
@@ -492,7 +541,17 @@ import {
       saveJson(STORAGE_KEYS.watchedEps, state.watchedEpisodes);
       if (state.auth?.user) {
         const item = findItemById(mediaId) || { id: mediaId, type: 'serial', title: mediaId };
-        accountSyncWatchedEpisodes(mediaId, state.watchedEpisodes[mediaId], item).catch(() => {});
+        accountSyncWatchedEpisodes(mediaId, state.watchedEpisodes[mediaId], item, state.activeProfile?.id || null).catch(() => {});
+        accountTrackWatchEvent({
+          mediaId,
+          mediaType: 'serial',
+          season: Number(season) || 1,
+          episode: Number(episode) || 1,
+          eventType: 'watched',
+          progressSeconds: 0,
+          durationSeconds: 0,
+          profileId: state.activeProfile?.id || null,
+        }).catch(() => {});
       }
     }
     return state.watchedEpisodes[mediaId];
@@ -538,7 +597,7 @@ import {
     saveJson(STORAGE_KEYS.history, state.history);
     if (state.auth?.user) {
       const saved = state.history.find((entry) => entry.id === item.id);
-      if (saved) accountSyncHistory(item, saved).catch(() => {});
+      if (saved) accountSyncHistory(item, saved, state.activeProfile?.id || null).catch(() => {});
     }
 
     const epTag = item.type === 'serial' ? `S${season}E${episode}` : 'movie';
@@ -572,7 +631,28 @@ import {
     saveJson(STORAGE_KEYS.progress, state.progress);
     if (state.auth?.user) {
       const item = state.modal?.item?.id === id ? state.modal.item : findItemById(id);
-      accountSyncProgress(id, state.progress[id], item || { id, title: id, type: 'movie' }).catch(() => {});
+      accountSyncProgress(id, state.progress[id], item || { id, title: id, type: 'movie' }, state.activeProfile?.id || null).catch(() => {});
+      const evSeason = state.progress[id].season;
+      const evEpisode = state.progress[id].episode;
+      const evType = normType(item?.type || state.history.find(h => h.id === id)?.type || 'movie');
+      const baseKey = `${id}:${evSeason}:${evEpisode}`;
+      if (!state.watchEventsSent.has(`play:${baseKey}`)) {
+        state.watchEventsSent.add(`play:${baseKey}`);
+        accountTrackWatchEvent({
+          mediaId: id, mediaType: evType, season: evSeason, episode: evEpisode,
+          eventType: 'play', progressSeconds: floorTime, durationSeconds: floorDur,
+          profileId: state.activeProfile?.id || null,
+        }).catch(() => {});
+      }
+      if (floorDur > 0 && floorTime / floorDur >= 0.9 && !state.watchEventsSent.has(`done:${baseKey}`)) {
+        state.watchEventsSent.add(`done:${baseKey}`);
+        accountTrackWatchEvent({
+          mediaId: id, mediaType: evType, season: evSeason, episode: evEpisode,
+          eventType: 'complete', progressSeconds: floorTime, durationSeconds: floorDur,
+          profileId: state.activeProfile?.id || null,
+        }).catch(() => {});
+        markEpisodeWatchedLocal(id, evSeason, evEpisode);
+      }
     }
   }
 
@@ -883,6 +963,51 @@ import {
     return null;
   }
 
+  function isMediaCompleted(id, type) {
+    if (!id) return false;
+    if (normType(type) !== 'movie') return false;
+    const list = state.watchedEpisodes[id];
+    return Array.isArray(list) && list.length > 0;
+  }
+
+  function buildRecommendations(limit = 16) {
+    if (!state.auth?.user) return [];
+    const catCount = new Map();
+    const bump = (cats) => {
+      (Array.isArray(cats) ? cats : []).forEach((c) => {
+        const k = String(c || '').trim().toLowerCase();
+        if (k) catCount.set(k, (catCount.get(k) || 0) + 1);
+      });
+    };
+    state.history.forEach((h) => bump(h?.categories));
+    state.favorites.forEach((id) => bump(state.customItemsById.get(id)?.categories));
+    if (!catCount.size) return [];
+
+    const seen = new Set(state.history.map((h) => h?.id).filter(Boolean));
+    state.favorites.forEach((id) => seen.add(id));
+
+    const pool = new Map();
+    (Array.isArray(CATALOG) ? CATALOG : []).forEach((i) => pool.set(i.id, i));
+    (state.discoverItems || []).forEach((i) => pool.set(i.id, i));
+    state.customItemsById.forEach((v, k) => pool.set(k, v));
+    (state.topPlayedItems || []).forEach((i) => pool.set(i.id, i));
+
+    const scored = [];
+    pool.forEach((item) => {
+      if (!item?.id || seen.has(item.id)) return;
+      let score = 0;
+      (Array.isArray(item.categories) ? item.categories : []).forEach((c) => {
+        const k = String(c || '').trim().toLowerCase();
+        if (catCount.has(k)) score += 3 + catCount.get(k);
+      });
+      if (score <= 0) return;
+      const rating = parseFloat(String(item.rating || '').replace(',', '.')) || 0;
+      scored.push({ item, score: score + Math.min(rating, 10) * 0.5 });
+    });
+    scored.sort((a, b) => (b.score - a.score) || String(b.item.year || '').localeCompare(String(a.item.year || '')));
+    return scored.slice(0, limit).map((s) => s.item);
+  }
+
   function renderCatalog() {
     const query = state.searchQuery.trim();
     const isBrowseHome = state.section === 'all' && state.category === 'Todas' && !query;
@@ -898,8 +1023,14 @@ import {
     if (isBrowseHome) {
       const blocks = [];
 
-      if (state.history.length > 0) {
-        blocks.push(renderCarouselSection('Seguir viendo', state.history, null, 'history'));
+      const continueItems = state.history.filter((h) => !isMediaCompleted(h?.id, h?.type));
+      if (continueItems.length > 0) {
+        blocks.push(renderCarouselSection('Seguir viendo', continueItems, null, 'history'));
+      }
+
+      const recommendations = buildRecommendations();
+      if (recommendations.length >= 4) {
+        blocks.push(renderCarouselSection('✨ Recomendados para ti', recommendations, null, 'for-you', 'Para ti'));
       }
 
       if (state.topPlayedItems.length > 0) {
@@ -1942,6 +2073,7 @@ import {
     if (dom.mobileAuthBtnLabel) {
       dom.mobileAuthBtnLabel.textContent = user ? String(user.email || 'Cuenta').split('@')[0] : 'Entrar';
     }
+    if (user) loadAuthDevices();
   }
 
   function switchAuthTab(tab) {
@@ -2006,13 +2138,22 @@ import {
     };
   }
 
-  function applyAccountData(data) {
+  function applyAccountData(data, profileId = null) {
     state.favorites = new Set();
     state.history = [];
     state.progress = {};
     state.watchedEpisodes = {};
 
-    (data?.favorites || []).forEach((row) => {
+    const profiles = Array.isArray(data?.profiles) ? data.profiles : [];
+    const principalId = profiles.find(p => String(p?.name || '').toLowerCase() === 'principal')?.id
+      || profiles[0]?.id || null;
+    const pid = profileId || principalId;
+    const rowProfileId = (row) => row?.profile_id || principalId;
+    const matchProfile = (row) => rowProfileId(row) === pid;
+    state.profilesCache = profiles;
+    state.subscriptionStatus = data?.profile?.subscription_status || 'free';
+
+    (data?.favorites || []).filter(matchProfile).forEach((row) => {
       const item = accountMetaToItem(row, row?.metadata || {});
       if (!item.id) return;
       state.customItemsById.set(item.id, item);
@@ -2020,6 +2161,7 @@ import {
     });
 
     const rows = (data?.history || [])
+      .filter(matchProfile)
       .slice()
       .sort((a, b) => Date.parse(b.last_watched_at || 0) - Date.parse(a.last_watched_at || 0));
 
@@ -2068,10 +2210,16 @@ import {
     updateAuthButton();
     closeAuthModal();
     showToast(`Sesión iniciada como ${user?.email || 'usuario'}`);
-    const data = await loadAccountData();
-    if (data) {
-      applyAccountData(data);
-    } else {
+    try {
+      const profiles = await ensureAccountProfiles();
+      const active = pickActiveProfile(profiles, user);
+      if (!active) {
+        state.profilesManageMode = false;
+        openProfilesModal(false);
+        return;
+      }
+      await finishLoginWithProfile(active);
+    } catch {
       showToast('No se pudo cargar tu cuenta; se usará el modo invitado local');
     }
   }
@@ -2080,6 +2228,15 @@ import {
     if (!state.auth.user) return;
     state.auth.user = null;
     state.auth.ready = false;
+    state.activeProfile = null;
+    state.profilesCache = [];
+    state.profilesManageMode = false;
+    state.profilesPendingSelect = null;
+    state.subscriptionStatus = 'free';
+    state.watchEventsSent = new Set();
+    saveJson(STORAGE_KEYS.profile, null);
+    closeProfilesModal();
+    closeAuthModal();
     updateAuthButton();
     state.favorites = new Set();
     state.history = [];
@@ -2150,10 +2307,10 @@ import {
       try {
         const result = await signUp({ email, password, displayName });
         if (result?.needsConfirmation) {
-          setAuthFeedback(dom.authRegisterFeedback, 'Cuenta creada. Revisa tu correo para confirmar el acceso.', 'success');
+          setAuthFeedback(dom.authRegisterFeedback, 'Cuenta creada. Confirma tu correo; un administrador aprobará tu acceso.', 'success');
           dom.authRegisterPassword.value = '';
         } else {
-          setAuthFeedback(dom.authRegisterFeedback, '', 'success');
+          setAuthFeedback(dom.authRegisterFeedback, 'Cuenta creada. Un administrador debe aprobarla antes de que puedas entrar.', 'success');
         }
       } catch (err) {
         setAuthFeedback(dom.authRegisterFeedback, err?.message || 'No se pudo crear la cuenta.', 'error');
@@ -2170,6 +2327,259 @@ import {
       }
       handleUserLogout();
     });
+
+    dom.authManageProfilesBtn?.addEventListener('click', () => {
+      closeAuthModal();
+      openProfilesModal(true);
+    });
+  }
+
+  // ---------- Netflix-style profiles ----------
+
+  const PROFILE_AVATARS = ['🍿', '🎬', '🐱', '🐶', '🦊', '🐼', '🐨', '🦁', '🐯', '🐸', '🐵', '👦', '👧', '🧒', '👨', '👩', '🧑', '🤖', '👽', '🎃', '🎄', '⭐', '🔥'];
+
+  async function sha256Hex(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function ensureAccountProfiles() {
+    if (state.profilesCache.length) return state.profilesCache;
+    let profiles = await fetchUserProfiles();
+    if (!profiles.length) {
+      const created = await createUserProfile({ name: 'Principal', avatar: '🍿' });
+      profiles = created ? [created] : [];
+    }
+    state.profilesCache = profiles;
+    return profiles;
+  }
+
+  function pickActiveProfile(profiles, user) {
+    const saved = state.activeProfile;
+    if (saved?.userId === user?.id) {
+      const found = profiles.find(p => p.id === saved.id);
+      if (found) return found;
+    }
+    if (profiles.length === 1) return profiles[0];
+    return null;
+  }
+
+  async function finishLoginWithProfile(profile) {
+    state.activeProfile = {
+      userId: state.auth.user?.id,
+      id: profile.id,
+      name: profile.name,
+      avatar: profile.avatar,
+      is_kids: Boolean(profile.is_kids),
+    };
+    saveJson(STORAGE_KEYS.profile, state.activeProfile);
+    closeProfilesModal();
+    const data = await loadAccountData();
+    if (data?.profile && data.profile.approved === false) {
+      state.auth.user = null;
+      await signOut();
+      showToast('Tu cuenta está pendiente de aprobación por el administrador.');
+      return;
+    }
+    if (data) {
+      applyAccountData(data, profile.id);
+    } else {
+      showToast('No se pudo cargar tu cuenta; se usará el modo invitado local');
+    }
+    registerCurrentDevice().catch(() => {});
+    pruneWatchEvents(180).catch(() => {});
+  }
+
+  function openProfilesModal(manage = false) {
+    state.profilesManageMode = Boolean(manage);
+    hideMobileMenu();
+    if (dom.profilesModal) dom.profilesModal.classList.remove('hidden');
+    renderProfilesGrid();
+  }
+
+  function closeProfilesModal() {
+    if (dom.profilesModal) dom.profilesModal.classList.add('hidden');
+    resetProfileForm();
+    if (dom.profilesPinBox) dom.profilesPinBox.classList.add('hidden');
+    state.profilesPendingSelect = null;
+  }
+
+  function renderProfilesGrid() {
+    const grid = dom.profilesGrid;
+    if (!grid) return;
+    grid.innerHTML = '';
+    const profiles = state.profilesCache || [];
+    if (!profiles.length) {
+      grid.innerHTML = '<p class="profiles-empty">No hay perfiles todavía.</p>';
+      return;
+    }
+    profiles.forEach(profile => grid.appendChild(profileCardEl(profile)));
+  }
+
+  function profileCardEl(profile) {
+    const card = document.createElement('div');
+    card.className = 'profile-card' + (state.activeProfile?.id === profile.id ? ' is-active' : '');
+    card.innerHTML = `
+      <span class="profile-avatar">${escapeHtml(profile.avatar || '🍿')}</span>
+      <span class="profile-name">${escapeHtml(profile.name || 'Perfil')}</span>
+      ${profile.is_kids ? '<span class="profile-badge">Kids</span>' : ''}
+    `;
+    card.addEventListener('click', () => selectProfile(profile));
+    if (state.profilesManageMode) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'profile-mini profile-edit';
+      edit.textContent = '✎';
+      edit.title = 'Editar';
+      edit.addEventListener('click', (e) => { e.stopPropagation(); openProfileForm(profile); });
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'profile-mini profile-del';
+      del.textContent = '🗑';
+      del.title = 'Eliminar';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteProfileById(profile); });
+      card.append(edit, del);
+    }
+    return card;
+  }
+
+  async function selectProfile(profile) {
+    if (!profile?.id) return;
+    if (profile.pin_hash) {
+      state.profilesPendingSelect = profile;
+      if (dom.profilesPinBox) dom.profilesPinBox.classList.remove('hidden');
+      if (dom.profilesPinInput) {
+        dom.profilesPinInput.value = '';
+        dom.profilesPinInput.focus();
+      }
+      setAuthFeedback(dom.profilesPinFeedback, '', '');
+      return;
+    }
+    await finishLoginWithProfile(profile);
+  }
+
+  async function submitProfilePin() {
+    const profile = state.profilesPendingSelect;
+    const pin = dom.profilesPinInput?.value || '';
+    if (!profile?.pin_hash) return;
+    const hash = await sha256Hex(pin.trim());
+    if (hash !== String(profile.pin_hash).toLowerCase()) {
+      setAuthFeedback(dom.profilesPinFeedback, 'PIN incorrecto.', 'error');
+      return;
+    }
+    state.profilesPendingSelect = null;
+    if (dom.profilesPinBox) dom.profilesPinBox.classList.add('hidden');
+    await finishLoginWithProfile(profile);
+  }
+
+  function renderAvatarPicker(selected = '🍿') {
+    const wrap = dom.pfAvatarPicker;
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    PROFILE_AVATARS.forEach(av => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pf-avatar-opt' + (av === selected ? ' is-selected' : '');
+      btn.textContent = av;
+      btn.addEventListener('click', () => {
+        if (dom.pfAvatarInput) dom.pfAvatarInput.value = av;
+        wrap.querySelectorAll('.pf-avatar-opt').forEach(b => b.classList.remove('is-selected'));
+        btn.classList.add('is-selected');
+      });
+      wrap.appendChild(btn);
+    });
+    if (dom.pfAvatarInput) dom.pfAvatarInput.value = selected;
+  }
+
+  function openProfileForm(profile = null) {
+    if (!dom.profileForm) return;
+    if (dom.pfEditId) dom.pfEditId.value = profile?.id || '';
+    if (dom.pfName) dom.pfName.value = profile?.name || '';
+    if (dom.pfKids) dom.pfKids.checked = Boolean(profile?.is_kids);
+    if (dom.pfPin) {
+      dom.pfPin.value = '';
+      dom.pfPin.placeholder = profile ? 'PIN nuevo (vacío = mantener)' : 'PIN (opcional, 4-6 dígitos)';
+    }
+    renderAvatarPicker(profile?.avatar || '🍿');
+    dom.profileForm.classList.remove('hidden');
+    setAuthFeedback(dom.pfFeedback, '', '');
+    dom.pfName?.focus();
+  }
+
+  function resetProfileForm() {
+    if (dom.profileForm) dom.profileForm.classList.add('hidden');
+    if (dom.pfEditId) dom.pfEditId.value = '';
+    if (dom.pfName) dom.pfName.value = '';
+    if (dom.pfKids) dom.pfKids.checked = false;
+    if (dom.pfPin) dom.pfPin.value = '';
+    setAuthFeedback(dom.pfFeedback, '', '');
+    renderAvatarPicker('🍿');
+  }
+
+  async function saveProfileForm(e) {
+    e.preventDefault();
+    const editId = dom.pfEditId?.value || '';
+    const name = (dom.pfName?.value || '').trim();
+    const avatar = dom.pfAvatarInput?.value || '🍿';
+    const isKids = Boolean(dom.pfKids?.checked);
+    const pin = (dom.pfPin?.value || '').trim();
+    if (!name) {
+      setAuthFeedback(dom.pfFeedback, 'Escribe un nombre para el perfil.', 'error');
+      return;
+    }
+    if (pin && !/^\d{4,6}$/.test(pin)) {
+      setAuthFeedback(dom.pfFeedback, 'El PIN debe tener 4 a 6 dígitos.', 'error');
+      return;
+    }
+    if (!editId && state.subscriptionStatus !== 'premium' && (state.profilesCache || []).length >= 2) {
+      setAuthFeedback(dom.pfFeedback, 'Plan gratuito: máximo 2 perfiles. El plan Premium permite más.', 'error');
+      return;
+    }
+    const pinHash = pin ? await sha256Hex(pin) : null;
+    const ok = editId
+      ? await updateUserProfile(editId, { name, avatar, isKids, ...(pinHash ? { pinHash } : {}) })
+      : await createUserProfile({ name, avatar, isKids, pinHash: pinHash || '' });
+    if (!ok) {
+      setAuthFeedback(dom.pfFeedback, 'No se pudo guardar el perfil.', 'error');
+      return;
+    }
+    state.profilesCache = await fetchUserProfiles();
+    renderProfilesGrid();
+    resetProfileForm();
+    showToast(editId ? 'Perfil actualizado' : 'Perfil creado');
+  }
+
+  async function deleteProfileById(profile) {
+    if (!profile?.id) return;
+    if (!confirm(`¿Eliminar el perfil "${profile.name}"? Se borrarán sus favoritos e historial.`)) return;
+    const ok = await deleteUserProfile(profile.id);
+    if (!ok) {
+      showToast('No se pudo eliminar el perfil', 'error');
+      return;
+    }
+    if (state.activeProfile?.id === profile.id) {
+      state.activeProfile = null;
+      saveJson(STORAGE_KEYS.profile, null);
+    }
+    state.profilesCache = await fetchUserProfiles();
+    renderProfilesGrid();
+    showToast('Perfil eliminado');
+  }
+
+  function bindProfilesEvents() {
+    dom.profilesModalBackdrop?.addEventListener('click', closeProfilesModal);
+    dom.closeProfilesModalBtn?.addEventListener('click', closeProfilesModal);
+    dom.profilesAddBtn?.addEventListener('click', () => openProfileForm(null));
+    dom.profileForm?.addEventListener('submit', saveProfileForm);
+    dom.pfCancelBtn?.addEventListener('click', resetProfileForm);
+    dom.profilesPinBtn?.addEventListener('click', submitProfilePin);
+    dom.profilesPinInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitProfilePin();
+      }
+    });
+    renderAvatarPicker('🍿');
   }
 
   async function initUserAuth() {
@@ -2180,6 +2590,63 @@ import {
       state.auth.ready = true;
       updateAuthButton();
     }
+  }
+
+  // ---------- Trusted devices ----------
+
+  function deviceLabel() {
+    const ua = navigator.userAgent || '';
+    const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+    const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : '';
+    return [browser, os].filter(Boolean).join(' · ');
+  }
+
+  async function registerCurrentDevice() {
+    if (!state.auth?.user) return;
+    const deviceId = typeof getDeviceId === 'function' ? getDeviceId() : null;
+    if (!deviceId) return;
+    const trusted = Boolean(dom.authRememberDevice?.checked);
+    await registerUserDevice({ deviceId, label: deviceLabel(), trusted });
+  }
+
+  async function loadAuthDevices() {
+    if (!dom.authDevicesList) return;
+    const devices = await listUserDevices();
+    const currentId = typeof getDeviceId === 'function' ? getDeviceId() : null;
+    if (dom.authDevicesWrap) dom.authDevicesWrap.classList.remove('hidden');
+    if (!devices.length) {
+      dom.authDevicesList.innerHTML = '<p class="auth-note">No hay dispositivos registrados.</p>';
+      return;
+    }
+    dom.authDevicesList.innerHTML = '';
+    devices.forEach((d) => {
+      const row = document.createElement('div');
+      row.className = 'auth-device-row' + (d.device_id === currentId ? ' is-current' : '');
+      const when = d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('es-MX', { hour12: false }) : '';
+      row.innerHTML = `
+        <div class="auth-device-info">
+          <strong>${escapeHtml(d.label || 'Dispositivo')}</strong>
+          <span>${d.trusted ? 'Confiable' : 'Registrado'}${d.device_id === currentId ? ' · Este dispositivo' : ''}${when ? ` · ${escapeHtml(when)}` : ''}</span>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'auth-device-revoke';
+      btn.textContent = 'Revocar';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const ok = await revokeUserDevice(d.id);
+        if (!ok) {
+          btn.disabled = false;
+          showToast('No se pudo revocar el dispositivo', 'error');
+          return;
+        }
+        showToast('Dispositivo revocado');
+        loadAuthDevices();
+      });
+      row.appendChild(btn);
+      dom.authDevicesList.appendChild(row);
+    });
   }
 
   /* ==================== Watch Party (Sala de cine) ==================== */
@@ -4344,6 +4811,7 @@ import {
     }
 
     async function loadAdminDashboard() {
+      renderAdminRequests();
       try {
         const [overview, today, weekly, users7d, insights, comparison] = await Promise.all([
           adminGetOverview(),
@@ -4505,6 +4973,59 @@ import {
       }
     }
 
+    function switchAdminTab(tab) {
+      const isRequests = tab === 'requests';
+      dom.adminTabStats?.classList.toggle('hidden', isRequests);
+      dom.adminTabRequests?.classList.toggle('hidden', !isRequests);
+      dom.adminTabStatsBtn?.classList.toggle('active', !isRequests);
+      dom.adminTabRequestsBtn?.classList.toggle('active', isRequests);
+      if (isRequests) renderAdminRequests();
+    }
+
+    async function renderAdminRequests() {
+      if (!dom.adminRequestsBody) return;
+      try {
+        const rows = await adminListPendingUsers();
+        const count = rows.length;
+        if (dom.adminRequestsBadge) {
+          dom.adminRequestsBadge.textContent = String(count);
+          dom.adminRequestsBadge.classList.toggle('hidden', count === 0);
+        }
+        if (!count) {
+          dom.adminRequestsBody.innerHTML = '<tr><td colspan="5" class="empty-note">No hay solicitudes pendientes.</td></tr>';
+          return;
+        }
+        dom.adminRequestsBody.innerHTML = rows.map((u) => {
+          const when = u.created_at ? new Date(u.created_at).toLocaleString('es-MX', { hour12: false }) : '';
+          return `<tr>
+            <td>${escapeHtml(u.email || '')}</td>
+            <td>${escapeHtml(u.username || '—')}</td>
+            <td>${escapeHtml(u.display_name || '—')}</td>
+            <td>${escapeHtml(when)}</td>
+            <td><button type="button" class="btn btn-play btn-sm admin-approve-btn" data-user-id="${escapeHtml(u.user_id)}">Aprobar</button></td>
+          </tr>`;
+        }).join('');
+        dom.adminRequestsBody.querySelectorAll('.admin-approve-btn').forEach((btn) => {
+          btn.addEventListener('click', () => approveAdminRequest(btn.dataset.userId, btn));
+        });
+      } catch (err) {
+        dom.adminRequestsBody.innerHTML = `<tr><td colspan="5" class="empty-note">Error: ${escapeHtml(err?.message || 'no se pudieron cargar')}</td></tr>`;
+      }
+    }
+
+    async function approveAdminRequest(userId, btn) {
+      if (!userId) return;
+      if (btn) btn.disabled = true;
+      try {
+        await adminSetUserApproved(userId, true);
+        showToast('Cuenta aprobada');
+        await renderAdminRequests();
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        showToast(`Error: ${err?.message || err}`, 'error');
+      }
+    }
+
     function bindAdminEvents() {
       if (!dom.adminBtn) return;
       dom.adminBtn.addEventListener('click', openAdminModal);
@@ -4596,6 +5117,10 @@ import {
         });
       }
 
+      dom.adminTabStatsBtn?.addEventListener('click', () => switchAdminTab('stats'));
+      dom.adminTabRequestsBtn?.addEventListener('click', () => switchAdminTab('requests'));
+      dom.adminRequestsRefreshBtn?.addEventListener('click', renderAdminRequests);
+
     }
 
     async function initAdminPanel() {
@@ -4620,6 +5145,7 @@ import {
       initStats();
       initAdminPanel();
       bindAuthEvents();
+      bindProfilesEvents();
       initUserAuth().then(() => {
         if (state.auth?.user) return;
         pullDeviceSync().then((res) => {

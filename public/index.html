@@ -1056,6 +1056,11 @@
 
       <!-- Dashboard -->
       <div id="adminDashboardView" class="admin-modal-body hidden">
+        <div class="admin-tabs" role="tablist">
+          <button id="adminTabStatsBtn" class="admin-tab active" type="button" data-admin-tab="stats">Stats</button>
+          <button id="adminTabRequestsBtn" class="admin-tab" type="button" data-admin-tab="requests">Solicitudes <span id="adminRequestsBadge" class="admin-tab-badge hidden">0</span></button>
+        </div>
+        <div id="adminTabStats" class="admin-tab-panel">
         <div class="admin-kpi-grid">
           <div class="admin-kpi-card"><span class="admin-kpi-val" id="adminKpiEvents">—</span><span
               class="admin-kpi-lbl">Eventos hoy</span></div>
@@ -1200,6 +1205,31 @@
             </table>
           </div>
         </section>
+        </div>
+
+        <div id="adminTabRequests" class="admin-tab-panel hidden">
+          <section class="admin-panel">
+            <div class="admin-panel-head">
+              <h3>Solicitudes de cuenta</h3>
+              <button id="adminRequestsRefreshBtn" class="btn btn-glass btn-sm" type="button">Actualizar</button>
+            </div>
+            <p class="admin-note">Usuarios que crearon cuenta y están esperando aprobación para poder iniciar sesión.</p>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Correo</th>
+                    <th>Usuario</th>
+                    <th>Nombre visible</th>
+                    <th>Fecha</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="adminRequestsBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
 
         <div class="admin-panel-foot">
           <span id="adminUserEmail"></span>
@@ -1238,6 +1268,10 @@
               <span>Contraseña</span>
               <input id="authLoginPassword" type="password" autocomplete="current-password" required />
             </label>
+            <label class="auth-field auth-check">
+              <input id="authRememberDevice" type="checkbox" />
+              <span>Recordar este dispositivo</span>
+            </label>
             <button id="authLoginBtn" class="btn btn-play btn-sm" type="submit">Entrar</button>
             <div id="authLoginFeedback" class="auth-feedback hidden"></div>
           </form>
@@ -1275,7 +1309,47 @@
             </div>
           </div>
           <p class="auth-note">Sesión iniciada. Tus favoritos, historial y progreso se sincronizan en la nube.</p>
+          <div id="authDevicesWrap" class="auth-devices hidden">
+            <p class="auth-devices-title">Dispositivos</p>
+            <div id="authDevicesList" class="auth-devices-list"></div>
+          </div>
+          <button id="authManageProfilesBtn" class="btn btn-glass btn-sm" type="button">Gestionar perfiles</button>
           <button id="authLogoutBtn" class="btn btn-glass btn-sm" type="button">Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Selection / Management Modal (Netflix-style) -->
+  <div id="profilesModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profilesModalTitle">
+    <div id="profilesModalBackdrop" class="player-modal-backdrop"></div>
+    <div class="player-modal-shell profiles-modal-shell" role="document">
+      <div class="player-modal-topbar">
+        <span class="player-modal-pill">Perfiles</span>
+        <h2 id="profilesModalTitle">¿Quién está viendo?</h2>
+        <button type="button" id="closeProfilesModalBtn" class="player-modal-close" aria-label="Cerrar perfiles">✕</button>
+      </div>
+      <div class="player-modal-body">
+        <div id="profilesGrid" class="profiles-grid"></div>
+        <button type="button" id="profilesAddBtn" class="btn btn-glass btn-sm profiles-add-btn">+ Agregar perfil</button>
+        <form id="profileForm" class="profile-form hidden">
+          <input type="hidden" id="pfEditId" />
+          <input type="text" id="pfName" placeholder="Nombre del perfil" maxlength="40" required autocomplete="off" />
+          <div id="pfAvatarPicker" class="pf-avatars"></div>
+          <input type="hidden" id="pfAvatarInput" value="🍿" />
+          <label class="pf-kids"><input type="checkbox" id="pfKids" /> Modo kids</label>
+          <input type="password" id="pfPin" placeholder="PIN (opcional, 4-6 dígitos)" maxlength="6" inputmode="numeric" autocomplete="off" />
+          <div class="profile-form-actions">
+            <button type="submit" id="pfSaveBtn" class="btn btn-primary btn-sm">Guardar</button>
+            <button type="button" id="pfCancelBtn" class="btn btn-ghost btn-sm">Cancelar</button>
+          </div>
+          <div id="pfFeedback" class="auth-feedback" role="alert"></div>
+        </form>
+        <div id="profilesPinBox" class="profiles-pin hidden">
+          <p class="profiles-pin-label">Este perfil tiene PIN. Ingrésalo:</p>
+          <input type="password" id="profilesPinInput" placeholder="PIN" maxlength="6" inputmode="numeric" autocomplete="off" />
+          <button type="button" id="profilesPinBtn" class="btn btn-primary btn-sm">Entrar</button>
+          <div id="profilesPinFeedback" class="auth-feedback" role="alert"></div>
         </div>
       </div>
     </div>

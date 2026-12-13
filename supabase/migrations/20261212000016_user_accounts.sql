@@ -25,6 +25,11 @@ create unique index if not exists idx_profiles_username_lower
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Users can view own profile" on public.profiles;
+drop policy if exists "Users can insert own profile" on public.profiles;
+drop policy if exists "Users can update own profile" on public.profiles;
+drop policy if exists "Users can delete own profile" on public.profiles;
+
 create policy "Users can view own profile"
   on public.profiles for select
   to authenticated
@@ -109,6 +114,11 @@ create index if not exists idx_user_favorites_user_created
 
 alter table public.user_favorites enable row level security;
 
+drop policy if exists "Users can view own favorites" on public.user_favorites;
+drop policy if exists "Users can insert own favorites" on public.user_favorites;
+drop policy if exists "Users can update own favorites" on public.user_favorites;
+drop policy if exists "Users can delete own favorites" on public.user_favorites;
+
 create policy "Users can view own favorites"
   on public.user_favorites for select
   to authenticated
@@ -160,6 +170,11 @@ create index if not exists idx_user_watch_history_user_recent
 
 alter table public.user_watch_history enable row level security;
 
+drop policy if exists "Users can view own watch history" on public.user_watch_history;
+drop policy if exists "Users can insert own watch history" on public.user_watch_history;
+drop policy if exists "Users can update own watch history" on public.user_watch_history;
+drop policy if exists "Users can delete own watch history" on public.user_watch_history;
+
 create policy "Users can view own watch history"
   on public.user_watch_history for select
   to authenticated
@@ -200,6 +215,7 @@ create index if not exists idx_media_play_events_user_id
 -- Anonymous inserts must keep user_id null (auth.uid() is null for anon).
 
 drop policy if exists "Anyone can record web events" on public.web_events;
+drop policy if exists "Anyone can record web events" on public.web_events;
 create policy "Anyone can record web events"
   on public.web_events for insert
   to anon, authenticated
@@ -213,6 +229,7 @@ create policy "Anyone can record web events"
     and (user_id is null or user_id = (select auth.uid()))
   );
 
+drop policy if exists "Anyone can record a play event" on public.media_play_events;
 drop policy if exists "Anyone can record a play event" on public.media_play_events;
 create policy "Anyone can record a play event"
   on public.media_play_events for insert

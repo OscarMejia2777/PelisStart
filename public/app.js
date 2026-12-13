@@ -281,6 +281,9 @@ import {
     authAccountName: document.getElementById('authAccountName'),
     authAccountEmail: document.getElementById('authAccountEmail'),
     authLogoutBtn: document.getElementById('authLogoutBtn'),
+    mobileAuthBtn: document.getElementById('mobileAuthBtn'),
+    mobileAuthBtnLabel: document.getElementById('mobileAuthBtnLabel'),
+    mobileAdminBtn: document.getElementById('mobileAdminBtn'),
 
     adventBtn: document.getElementById('adventBtn'),
     welcomeModal: document.getElementById('welcomeModal'),
@@ -1935,6 +1938,10 @@ import {
     dom.authBtn.classList.toggle('is-authenticated', Boolean(user));
     dom.authBtnLabel.textContent = user ? String(user.email || 'Cuenta').split('@')[0] : 'Entrar';
     dom.authBtn.title = user ? `Sesión: ${user.email || 'cuenta'}` : 'Cuenta de usuario';
+    if (dom.mobileAuthBtn) dom.mobileAuthBtn.classList.toggle('is-authenticated', Boolean(user));
+    if (dom.mobileAuthBtnLabel) {
+      dom.mobileAuthBtnLabel.textContent = user ? String(user.email || 'Cuenta').split('@')[0] : 'Entrar';
+    }
   }
 
   function switchAuthTab(tab) {
@@ -2102,6 +2109,7 @@ import {
   function bindAuthEvents() {
     if (!dom.authBtn) return;
     dom.authBtn.addEventListener('click', openAuthModal);
+    dom.mobileAuthBtn?.addEventListener('click', openAuthModal);
     dom.closeAuthModalBtn?.addEventListener('click', closeAuthModal);
     dom.authModalBackdrop?.addEventListener('click', closeAuthModal);
     dom.authTabLogin?.addEventListener('click', () => switchAuthTab('login'));
@@ -4500,6 +4508,7 @@ import {
     function bindAdminEvents() {
       if (!dom.adminBtn) return;
       dom.adminBtn.addEventListener('click', openAdminModal);
+      dom.mobileAdminBtn?.addEventListener('click', openAdminModal);
       if (dom.closeAdminModalBtn) dom.closeAdminModalBtn.addEventListener('click', closeAdminModal);
       if (dom.adminModalBackdrop) dom.adminModalBackdrop.addEventListener('click', closeAdminModal);
 

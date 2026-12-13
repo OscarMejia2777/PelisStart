@@ -282,6 +282,14 @@
             rel="noopener noreferrer">PC</a>
         </div>
       </div>
+      <div class="footer-legal">
+        <span class="footer-copyright">© 2025 PelisStart. Todos los derechos reservados.</span>
+        <nav class="footer-legal-links" aria-label="Legal">
+          <button type="button" class="footer-legal-link" data-legal-section="aviso">Aviso legal</button>
+          <button type="button" class="footer-legal-link" data-legal-section="dmca">DMCA</button>
+          <button type="button" class="footer-legal-link" data-legal-section="privacidad">Privacidad</button>
+        </nav>
+      </div>
     </div>
   </footer>
 
@@ -683,6 +691,178 @@
           </button>
           <button id="welcomeDismissBtn" class="btn btn-glass" type="button">Entendido, explorar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legal / DMCA Modal -->
+  <div id="legalModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
+    <div class="modal-backdrop" id="legalModalBackdrop"></div>
+    <div class="modal-shell legal-modal-shell">
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Legal</span>
+          <h2 id="legalModalTitle">⚖️ Aviso legal y derechos de autor</h2>
+        </div>
+        <div class="legal-lang-switch" role="group" aria-label="Idioma / Language / Idioma">
+          <button type="button" class="legal-lang-btn is-active" data-legal-lang="es">ES</button>
+          <button type="button" class="legal-lang-btn" data-legal-lang="en">EN</button>
+          <button type="button" class="legal-lang-btn" data-legal-lang="pt">PT</button>
+        </div>
+        <button id="closeLegalModalBtn" class="close-btn" type="button" aria-label="Cerrar aviso legal">&times;</button>
+      </div>
+
+      <div class="legal-body lang-es">
+
+        <!-- ============ ESPAÑOL ============ -->
+        <section class="legal-section" id="legal-aviso">
+          <h3>Aviso legal</h3>
+          <div class="legal-lang legal-lang-es">
+            <p>
+              <strong>PelisStart</strong> es un agregador y directorio de enlaces. <strong>No alojamos, almacenamos,
+              reproducimos ni distribuimos películas, series ni ningún otro contenido audiovisual.</strong> Todo el
+              material reproducido en esta web procede de reproductores e <em>embeds</em> de terceros que operan de
+              forma independiente.
+            </p>
+            <p>
+              Los nombres, pósters, sinopsis, marcas, logotipos y cualquier obra mencionada pertenecen a sus
+              respectivos titulares y se usan únicamente con fines identificativos y de referencia (fair use /
+              nominative use). PelisStart no reclama propiedad alguna sobre esos contenidos.
+            </p>
+            <p>
+              El uso del sitio es bajo tu propia responsabilidad. Recomendamos encarecidamente consumir el contenido
+              a través de los servicios oficiales y legales de cada distribuidor.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-en">
+            <p>
+              <strong>PelisStart</strong> is a link aggregator and directory. <strong>We do not host, store, stream
+              or distribute movies, series or any other audiovisual content.</strong> All material played on this
+              website comes from third-party players and <em>embeds</em> operated independently.
+            </p>
+            <p>
+              Names, posters, synopses, trademarks, logos and any work mentioned belong to their respective owners
+              and are used solely for identification and reference purposes (fair use / nominative use). PelisStart
+              claims no ownership over that content.
+            </p>
+            <p>
+              Use of the site is at your own risk. We strongly recommend consuming content through each
+              distributor's official and legal services.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-pt">
+            <p>
+              <strong>PelisStart</strong> é um agregador e diretório de links. <strong>Não hospedamos, armazenamos,
+              reproduzimos nem distribuímos filmes, séries ou qualquer outro conteúdo audiovisual.</strong> Todo o
+              material reproduzido neste site vem de players e <em>embeds</em> de terceiros operados de forma
+              independente.
+            </p>
+            <p>
+              Nomes, pôsteres, sinopses, marcas, logotipos e qualquer obra mencionada pertencem aos seus respectivos
+              titulares e são usados apenas para fins de identificação e referência (fair use / uso nominativo).
+              PelisStart não reivindica propriedade sobre esses conteúdos.
+            </p>
+            <p>
+              O uso do site é por sua própria conta e risco. Recomendamos fortemente consumir o conteúdo pelos
+              serviços oficiais e legais de cada distribuidor.
+            </p>
+          </div>
+        </section>
+
+        <section class="legal-section" id="legal-dmca">
+          <h3>DMCA / Retirada de contenido</h3>
+          <div class="legal-lang legal-lang-es">
+            <p>
+              Si eres titular de derechos o su representante y consideras que un enlace mostrado en PelisStart
+              infringe tus derechos de autor, envía una solicitud de retirada (takedown) a:
+            </p>
+            <p class="legal-contact"><a href="mailto:dmca@tudominio.com">dmca@tudominio.com</a></p>
+            <p>Tu solicitud debe incluir:</p>
+            <ul>
+              <li>Identificación del trabajo protegido y prueba de titularidad.</li>
+              <li>La URL exacta del enlace en PelisStart que debe retirarse.</li>
+              <li>Tus datos de contacto y una declaración de buena fe.</li>
+            </ul>
+            <p>
+              Revisaremos y actuaremos sobre las solicitudes válidas en un plazo de <strong>48–72 horas</strong>.
+              Las solicitudes incompletas o abusivas (p. ej. para censurar competencia sin causa) serán descartadas.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-en">
+            <p>
+              If you are a rights holder or their representative and believe a link shown on PelisStart infringes
+              your copyright, send a takedown request to:
+            </p>
+            <p class="legal-contact"><a href="mailto:dmca@tudominio.com">dmca@tudominio.com</a></p>
+            <p>Your request must include:</p>
+            <ul>
+              <li>Identification of the protected work and proof of ownership.</li>
+              <li>The exact URL of the link on PelisStart to be removed.</li>
+              <li>Your contact details and a good-faith statement.</li>
+            </ul>
+            <p>
+              We will review and act on valid requests within <strong>48–72 hours</strong>. Incomplete or abusive
+              requests (e.g. to censor competitors without cause) will be discarded.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-pt">
+            <p>
+              Se você é titular de direitos ou seu representante e acredita que um link exibido no PelisStart
+              infringe seus direitos autorais, envie uma solicitação de remoção (takedown) para:
+            </p>
+            <p class="legal-contact"><a href="mailto:dmca@tudominio.com">dmca@tudominio.com</a></p>
+            <p>Sua solicitação deve incluir:</p>
+            <ul>
+              <li>Identificação da obra protegida e prova de titularidade.</li>
+              <li>A URL exata do link no PelisStart a ser removido.</li>
+              <li>Seus dados de contato e uma declaração de boa-fé.</li>
+            </ul>
+            <p>
+              Analisaremos e agiremos sobre solicitações válidas em até <strong>48–72 horas</strong>. Solicitações
+              incompletas ou abusivas serão descartadas.
+            </p>
+          </div>
+        </section>
+
+        <section class="legal-section" id="legal-privacidad">
+          <h3>Privacidad y datos almacenados</h3>
+          <div class="legal-lang legal-lang-es">
+            <p><strong>Sí almacenamos tus datos.</strong> Esto es exactamente lo que guardamos:</p>
+            <ul>
+              <li><strong>Sin cuenta:</strong> favoritos, historial, progreso de reproducción y preferencias en el almacenamiento local de tu navegador (localStorage). Nada sale de tu dispositivo.</li>
+              <li><strong>Con cuenta:</strong> email, nombre de usuario, contraseña (hasheada por Supabase Auth, nunca en texto plano), perfiles (nombre/avatar/PIN hasheado), favoritos, historial, episodios vistos, eventos de visualización y dispositivos registrados — todo en Supabase, sincronizado entre tus dispositivos.</li>
+              <li><strong>Métricas de uso:</strong> eventos anónimos o asociados a tu usuario (búsquedas, reproducciones, errores) para mejorar el servicio.</li>
+            </ul>
+            <p>
+              <strong>No vendemos ni compartimos tus datos personales con terceros.</strong> Puedes eliminar tu cuenta
+              y todos tus datos en cualquier momento desde "Tu cuenta" en la web.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-en">
+            <p><strong>Yes, we do store your data.</strong> Here is exactly what we keep:</p>
+            <ul>
+              <li><strong>Without an account:</strong> favorites, history, playback progress and preferences in your browser's local storage (localStorage). Nothing leaves your device.</li>
+              <li><strong>With an account:</strong> email, username, password (hashed by Supabase Auth, never in plain text), profiles (name/avatar/hashed PIN), favorites, history, watched episodes, watch events and registered devices — all in Supabase, synced across your devices.</li>
+              <li><strong>Usage metrics:</strong> anonymous or user-linked events (searches, plays, errors) to improve the service.</li>
+            </ul>
+            <p>
+              <strong>We do not sell or share your personal data with third parties.</strong> You can delete your
+              account and all your data at any time from "Your account" on the site.
+            </p>
+          </div>
+          <div class="legal-lang legal-lang-pt">
+            <p><strong>Sim, armazenamos seus dados.</strong> Veja exatamente o que guardamos:</p>
+            <ul>
+              <li><strong>Sem conta:</strong> favoritos, histórico, progresso de reprodução e preferências no armazenamento local do navegador (localStorage). Nada sai do seu dispositivo.</li>
+              <li><strong>Com conta:</strong> email, nome de usuário, senha (com hash pelo Supabase Auth, nunca em texto plano), perfis (nome/avatar/PIN com hash), favoritos, histórico, episódios vistos, eventos de visualização e dispositivos registrados — tudo no Supabase, sincronizado entre seus dispositivos.</li>
+              <li><strong>Métricas de uso:</strong> eventos anônimos ou vinculados ao seu usuário (buscas, reproduções, erros) para melhorar o serviço.</li>
+            </ul>
+            <p>
+              <strong>Não vendemos nem compartilhamos seus dados pessoais com terceiros.</strong> Você pode excluir
+              sua conta e todos os seus dados a qualquer momento em "Sua conta" no site.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   </div>

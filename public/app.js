@@ -83,6 +83,7 @@ import {
     profile: 'pelisstart_profile_v1',
     adminModal: 'pelisstart_admin_modal_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
+    legalLang: 'pelisstart_legal_lang_v1',
     braveTipDismissed: 'pelisstart_brave_tip_v1',
     appVersion: 'pelisstart_app_version_v1',
   };
@@ -338,6 +339,9 @@ import {
     closeWelcomeModalBtn: document.getElementById('closeWelcomeModalBtn'),
     welcomeOpenAdventBtn: document.getElementById('welcomeOpenAdventBtn'),
     welcomeDismissBtn: document.getElementById('welcomeDismissBtn'),
+    legalModal: document.getElementById('legalModal'),
+    legalModalBackdrop: document.getElementById('legalModalBackdrop'),
+    closeLegalModalBtn: document.getElementById('closeLegalModalBtn'),
     adventModal: document.getElementById('adventModal'),
     adventModalBackdrop: document.getElementById('adventModalBackdrop'),
     closeAdventModalBtn: document.getElementById('closeAdventModalBtn'),
@@ -3624,6 +3628,23 @@ import {
       });
     }
 
+    // Legal Modal Events (footer links)
+    document.querySelectorAll('.footer-legal-link[data-legal-section]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const section = btn.dataset.legalSection;
+        openLegalModal(section);
+      });
+    });
+    if (dom.legalModalBackdrop) {
+      dom.legalModalBackdrop.addEventListener('click', closeLegalModal);
+    }
+    if (dom.closeLegalModalBtn) {
+      dom.closeLegalModalBtn.addEventListener('click', closeLegalModal);
+    }
+    document.querySelectorAll('.legal-lang-btn[data-legal-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => setLegalLang(btn.dataset.legalLang));
+    });
+
     // Advent Calendar Events
     if (dom.adventBtn) {
       dom.adventBtn.addEventListener('click', openAdventModal);
@@ -4493,6 +4514,54 @@ import {
     if (
       dom.playerModal.classList.contains('hidden') &&
       dom.adventModal.classList.contains('hidden') &&
+      (!dom.legalModal || dom.legalModal.classList.contains('hidden')) &&
+      (!dom.apiModal || dom.apiModal.classList.contains('hidden'))
+    ) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function setLegalLang(lang) {
+    if (!dom.legalModal) return;
+    const body = dom.legalModal.querySelector('.legal-body');
+    const valid = ['es', 'en', 'pt'].includes(lang) ? lang : 'es';
+    if (body) {
+      body.classList.remove('lang-es', 'lang-en', 'lang-pt');
+      body.classList.add(`lang-${valid}`);
+    }
+    dom.legalModal.querySelectorAll('.legal-lang-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.legalLang === valid);
+    });
+    try {
+      localStorage.setItem(STORAGE_KEYS.legalLang, valid);
+    } catch {
+      // ignore
+    }
+  }
+
+  function openLegalModal(section = 'aviso') {
+    if (!dom.legalModal) return;
+    let savedLang = 'es';
+    try {
+      savedLang = localStorage.getItem(STORAGE_KEYS.legalLang) || 'es';
+    } catch {
+      savedLang = 'es';
+    }
+    setLegalLang(savedLang);
+    dom.legalModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    const target = dom.legalModal.querySelector(`#legal-${section}`);
+    if (target) {
+      requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
+  }
+
+  function closeLegalModal() {
+    if (!dom.legalModal) return;
+    dom.legalModal.classList.add('hidden');
+    if (
+      dom.playerModal.classList.contains('hidden') &&
+      dom.adventModal.classList.contains('hidden') &&
       (!dom.apiModal || dom.apiModal.classList.contains('hidden'))
     ) {
       document.body.style.overflow = '';
@@ -4503,6 +4572,7 @@ import {
     return (
       !dom.playerModal.classList.contains('hidden') ||
       !dom.adventModal.classList.contains('hidden') ||
+      (dom.legalModal && !dom.legalModal.classList.contains('hidden')) ||
       (dom.apiModal && !dom.apiModal.classList.contains('hidden')) ||
       (dom.adminModal && !dom.adminModal.classList.contains('hidden'))
     );

@@ -970,6 +970,10 @@ import {
     return null;
   }
 
+  function normType(type) {
+    return String(type || '').toLowerCase() === 'serial' ? 'serial' : 'movie';
+  }
+
   function isMediaCompleted(id, type) {
     if (!id) return false;
     if (normType(type) !== 'movie') return false;

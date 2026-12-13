@@ -2228,7 +2228,7 @@ import {
     if (state.modal?.item) syncModalFavBtn();
   }
 
-  async function handleUserLogin(user) {
+  async function handleUserLogin(user, event = '') {
     state.auth.user = user;
     state.auth.ready = true;
     updateAuthButton();
@@ -2236,13 +2236,15 @@ import {
     showToast(`Sesión iniciada como ${user?.email || 'usuario'}`);
     try {
       const profiles = await ensureAccountProfiles();
-      const active = pickActiveProfile(profiles, user);
-      if (!active) {
-        state.profilesManageMode = false;
-        openProfilesModal(false);
+      const saved = state.activeProfile?.userId === user?.id
+        ? profiles.find(p => p.id === state.activeProfile.id)
+        : null;
+      if (event === 'INITIAL_SESSION' && saved) {
+        await finishLoginWithProfile(saved);
         return;
       }
-      await finishLoginWithProfile(active);
+      state.profilesManageMode = false;
+      openProfilesModal(false);
     } catch {
       showToast('No se pudo cargar tu cuenta; se usará el modo invitado local');
     }
@@ -2279,7 +2281,7 @@ import {
   async function handleAuthChange({ event, user } = {}) {
     if (user && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
       if (state.auth.user?.id !== user.id) {
-        await handleUserLogin(user);
+        await handleUserLogin(user, event);
       }
     } else if (!user && state.auth.user && event !== 'TOKEN_REFRESHED') {
       handleUserLogout();
@@ -2414,10 +2416,13 @@ import {
     pruneWatchEvents(180).catch(() => {});
   }
 
-  function openProfilesModal(manage = false) {
+  async function openProfilesModal(manage = false) {
     state.profilesManageMode = Boolean(manage);
     hideMobileMenu();
     if (dom.profilesModal) dom.profilesModal.classList.remove('hidden');
+    if (!state.profilesCache.length) {
+      state.profilesCache = await ensureAccountProfiles();
+    }
     renderProfilesGrid();
   }
 
@@ -2555,8 +2560,8 @@ import {
       setAuthFeedback(dom.pfFeedback, 'El PIN debe tener 4 a 6 dígitos.', 'error');
       return;
     }
-    if (!editId && state.subscriptionStatus !== 'premium' && (state.profilesCache || []).length >= 2) {
-      setAuthFeedback(dom.pfFeedback, 'Plan gratuito: máximo 2 perfiles. El plan Premium permite más.', 'error');
+    if (!editId && (state.profilesCache || []).length >= 5) {
+      setAuthFeedback(dom.pfFeedback, 'Máximo 5 perfiles por cuenta.', 'error');
       return;
     }
     const pinHash = pin ? await sha256Hex(pin) : null;

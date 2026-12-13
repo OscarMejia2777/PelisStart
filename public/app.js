@@ -218,6 +218,7 @@ import {
     applyCustomBtn: document.getElementById('applyCustomBtn'),
     embedIframe: document.getElementById('embedIframe'),
     playerTelemetry: document.getElementById('playerTelemetry'),
+    playerBuffering: document.getElementById('playerBuffering'),
     braveTip: document.getElementById('braveTip'),
     braveTipClose: document.getElementById('braveTipClose'),
 
@@ -1992,9 +1993,11 @@ import {
         if (Math.abs(timeJump) > 2.5) {
           partyBroadcastSeek(cur);
         }
-        if (Math.floor(cur) % 5 === 0) {
+        const nowTs = Date.now();
+        if (nowTs - (state.lastProgressSaveAt || 0) >= 3000) {
+          state.lastProgressSaveAt = nowTs;
           savePlaybackProgress(state.modal.item.id, cur, dur);
-          if (Date.now() - (state.lastPlaybackSessionSavedAt || 0) >= 2000) {
+          if (nowTs - (state.lastPlaybackSessionSavedAt || 0) >= 2000) {
             savePlaybackSession({ time: cur, duration: dur });
           }
         }
@@ -5281,6 +5284,7 @@ import {
       }
       checkAppVersion();
       startPlaybackHeartbeat();
+      startBufferingWatch();
     }
 
     // Watch-time heartbeat: ~1 evento cada 30s mientras el video realmente avanza.
@@ -5298,6 +5302,17 @@ import {
           meta: { season: state.modal.season || 1, episode: state.modal.episode || 1 },
         }, `hb:${item.id}:${bucket}`);
       }, 30000);
+    }
+
+    function startBufferingWatch() {
+      setInterval(() => {
+        const open = dom.playerModal && !dom.playerModal.classList.contains('hidden') && state.modal?.item;
+        const stalled = Boolean(open)
+          && state.lastPlaybackPlaying !== false
+          && Number(state.lastPlaybackTime) > 0
+          && Date.now() - (state.lastPlaybackTick || 0) > 3500;
+        if (dom.playerBuffering) dom.playerBuffering.classList.toggle('hidden', !stalled);
+      }, 1500);
     }
 
     init();

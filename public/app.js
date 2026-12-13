@@ -56,6 +56,7 @@ import {
     history: 'pelisstart_history_v1',
     progress: 'pelisstart_progress_v1',
     watchedEps: 'pelisstart_watched_eps_v1',
+    lastPlayback: 'pelisstart_last_playback_v1',
     lang: 'pelisstart_lang_v1',
     source: 'pelisstart_source_v1',
     provider: 'pelisstart_provider_v1',
@@ -67,6 +68,7 @@ import {
 
   const DEVICE_DATA_TS_KEY = 'pelisstart_data_ts_v1';
   const SYNC_LINKED_KEY = 'pelisstart_linked_code_v1';
+  const PLAYBACK_ACTIVE_KEY = 'pelisstart_playback_active_v1';
   const SYNC_STORAGE_KEYS = new Set([
     STORAGE_KEYS.favorites,
     STORAGE_KEYS.history,
@@ -107,6 +109,10 @@ import {
     lastPlaybackPlaying: true,
     heroIndex: 0,
     heroTimer: null,
+    lastPlaybackSession: null,
+    lastPlaybackSessionSavedAt: 0,
+    pendingAutoSeek: null,
+    playbackSessionRestored: false,
     modal: {
       item: null,
       mode: 'standard', // 'standard' | 'download' | 'trailer'
@@ -506,16 +512,140 @@ import {
     });
   }
 
+  function progressMatchesEpisode(prog, season, episode, isSeries) {
+    if (!prog) return false;
+    if (!isSeries) return true;
+    const progSeason = prog.season == null ? season : Number(prog.season) || 1;
+    const progEpisode = prog.episode == null ? episode : Number(prog.episode) || 1;
+    return progSeason === season && progEpisode === episode;
+  }
+
   function savePlaybackProgress(id, currentTime, duration) {
     if (!id || !Number.isFinite(currentTime) || currentTime < 5) return;
     const floorTime = Math.floor(currentTime);
     const floorDur = Number.isFinite(duration) ? Math.floor(duration) : 0;
+    const prev = state.progress[id] || {};
+    const isCurrent = state.modal?.item?.id === id;
     state.progress[id] = {
       time: floorTime,
       duration: floorDur,
+      season: isCurrent ? Math.max(1, Number(state.modal.season) || 1) : Number(prev.season) || 1,
+      episode: isCurrent ? Math.max(1, Number(state.modal.episode) || 1) : Number(prev.episode) || 1,
       updatedAt: Date.now(),
     };
     saveJson(STORAGE_KEYS.progress, state.progress);
+  }
+
+  function buildPlaybackItemSnapshot(item) {
+    return {
+      id: item.id,
+      title: item.title || '',
+      type: item.type || 'movie',
+      year: item.year || '',
+      rating: item.rating || '',
+      duration: item.duration || '',
+      poster: item.poster || '',
+      backdrop: item.backdrop || '',
+      categories: Array.isArray(item.categories) ? item.categories : [],
+      synopsis: item.synopsis || '',
+      imdbId: item.imdbId || '',
+      tmdbId: item.tmdbId || '',
+      trailerYt: item.trailerYt || '',
+      source: item.source || '',
+      sources: item.sources || null,
+      isDirect: Boolean(item.isDirect),
+    };
+  }
+
+  function markPlaybackSessionActive(active = true) {
+    try {
+      if (active) sessionStorage.setItem(PLAYBACK_ACTIVE_KEY, '1');
+      else sessionStorage.removeItem(PLAYBACK_ACTIVE_KEY);
+    } catch {
+      // sessionStorage may be unavailable; localStorage still keeps the session.
+    }
+  }
+
+  function isPlaybackSessionActive() {
+    try {
+      return sessionStorage.getItem(PLAYBACK_ACTIVE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function savePlaybackSession(overrides = {}) {
+    const item = state.modal?.item;
+    if (!item?.id || state.modal.mode !== 'standard') return;
+    const prevProgress = state.progress[item.id] || {};
+    const season = Math.max(1, Number(overrides.season ?? state.modal.season) || 1);
+    const episode = Math.max(1, Number(overrides.episode ?? state.modal.episode) || 1);
+    const isSeries = item.type === 'serial';
+    const progMatches = progressMatchesEpisode(prevProgress, season, episode, isSeries);
+    const fallbackTime = Number.isFinite(state.lastPlaybackTime) && state.lastPlaybackTime > 0
+      ? state.lastPlaybackTime
+      : progMatches
+        ? Number(prevProgress.time) || 0
+        : 0;
+    const fallbackDuration = progMatches ? Number(prevProgress.duration) || 0 : 0;
+    const time = Number.isFinite(overrides.time) ? overrides.time : fallbackTime;
+    const duration = Number.isFinite(overrides.duration) ? overrides.duration : fallbackDuration;
+    const session = {
+      item: buildPlaybackItemSnapshot(item),
+      embedApi: state.modal.embedApi === 'embed69' ? 'embed69' : 'playlatinsrc',
+      lang: state.modal.lang || state.defaultLang || '',
+      provider: state.modal.provider ?? state.defaultProvider ?? '',
+      season,
+      episode,
+      episodeSelected: Boolean(overrides.episodeSelected ?? state.modal.episodeSelected),
+      time: Math.max(0, Math.floor(Number(time) || 0)),
+      duration: Math.max(0, Math.floor(Number(duration) || 0)),
+      updatedAt: Date.now(),
+    };
+    state.lastPlaybackSession = session;
+    state.lastPlaybackSessionSavedAt = Date.now();
+    try {
+      localStorage.setItem(STORAGE_KEYS.lastPlayback, JSON.stringify(session));
+    } catch {
+      // Ignore storage quota/errors; playback continues normally.
+    }
+  }
+
+  function clearPlaybackSession() {
+    state.lastPlaybackSession = null;
+    state.lastPlaybackSessionSavedAt = 0;
+    state.pendingAutoSeek = null;
+    markPlaybackSessionActive(false);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.lastPlayback);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  function getPlaybackSession() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.lastPlayback);
+      const session = raw ? JSON.parse(raw) : null;
+      return session?.item?.id ? session : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function restorePlaybackSession() {
+    if (state.playbackSessionRestored) return;
+    state.playbackSessionRestored = true;
+    if (!isPlaybackSessionActive()) return;
+    const session = getPlaybackSession();
+    if (!session) {
+      clearPlaybackSession();
+      return;
+    }
+    const found = findItemById(session.item.id) || state.history.find((h) => h.id === session.item.id);
+    const item = found ? { ...session.item, ...found } : session.item;
+    state.customItemsById.set(item.id, item);
+    openPlayer(item, { session, isRestore: true });
   }
 
   /* ==================== Hero Spotlight ==================== */
@@ -1237,7 +1367,7 @@ import {
           options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`);
         }
         dom.providerSelect.innerHTML = options.join('');
-        if (state.defaultProvider) dom.providerSelect.value = state.defaultProvider;
+        dom.providerSelect.value = state.modal?.item ? state.modal.provider || '' : state.defaultProvider || '';
       }
     } catch {
       // Keep default Automático option
@@ -1423,7 +1553,8 @@ import {
       if (!data?.seasons?.length) throw new Error('No seasons');
 
       state.modal.episodesData = data;
-      state.modal.activeSeason = data.seasons[0];
+      const preferredSeason = Number(state.modal.activeSeason) || Number(state.modal.season) || 1;
+      state.modal.activeSeason = data.seasons.includes(preferredSeason) ? preferredSeason : data.seasons[0];
       dom.episodesSourceBadge.textContent = (data.sources || []).join(' · ') || 'Guía de episodios';
       renderSeriesEpisodes();
       dom.seriesEpisodesPanel.classList.remove('hidden');
@@ -1506,29 +1637,38 @@ import {
       .join('');
   }
 
-  function openPlayer(item) {
+  function openPlayer(item, options = {}) {
     if (!item) return;
     const isSeries = item.type === 'serial';
+    const restoreSession = options.session?.item?.id === item.id ? options.session : null;
     const histEntry = state.history.find((h) => h.id === item.id);
-    const savedSeason = isSeries && histEntry?.lastSeason ? Number(histEntry.lastSeason) : 1;
-    const savedEp = isSeries && histEntry?.lastEpisode ? Number(histEntry.lastEpisode) : 1;
+    const savedSeason = isSeries ? Math.max(1, Number(restoreSession?.season || histEntry?.lastSeason || 1)) : 1;
+    const savedEp = isSeries ? Math.max(1, Number(restoreSession?.episode || histEntry?.lastEpisode || 1)) : 1;
     const hasSavedEpisode = isSeries && Boolean(histEntry && (histEntry.lastSeason > 1 || histEntry.lastEpisode > 1));
+    const episodeSelected = isSeries
+      ? restoreSession
+        ? Boolean(restoreSession.episodeSelected) || savedSeason > 1 || savedEp > 1
+        : hasSavedEpisode
+      : false;
 
     state.modal.item = item;
+    state.lastPlaybackTime = 0;
+    state.lastPlaybackTick = 0;
+    state.lastPlaybackPlaying = true;
     state.modal.mode = 'standard';
-    state.modal.embedApi = 'playlatinsrc';
-    state.modal.lang = state.defaultLang;
-    state.modal.provider = state.defaultProvider;
+    state.modal.embedApi = restoreSession?.embedApi === 'embed69' ? 'embed69' : 'playlatinsrc';
+    state.modal.lang = restoreSession?.lang || state.defaultLang;
+    state.modal.provider = restoreSession ? restoreSession.provider ?? state.defaultProvider : state.defaultProvider;
     state.modal.season = savedSeason;
     state.modal.episode = savedEp;
-    state.modal.episodeSelected = hasSavedEpisode;
-    state.modal.tmdbId = item.tmdbId || '';
-    state.modal.trailerYt = item.trailerYt || '';
+    state.modal.episodeSelected = episodeSelected;
+    state.modal.tmdbId = item.tmdbId || restoreSession?.tmdbId || '';
+    state.modal.trailerYt = item.trailerYt || restoreSession?.trailerYt || '';
     state.modal.episodesData = null;
     state.modal.activeSeason = savedSeason;
     dom.seasonInput.value = String(savedSeason);
     dom.episodeInput.value = String(savedEp);
-    dom.providerSelect.value = state.defaultProvider;
+    dom.providerSelect.value = state.modal.provider || '';
     dom.modalTypeBadge.textContent = isSeries ? 'Serie' : 'Película';
     dom.modalTitle.textContent = item.title;
     dom.modalPoster.onerror = () => dom.modalPoster.classList.add('hidden');
@@ -1545,9 +1685,15 @@ import {
     dom.seriesEpisodesPanel.classList.add('hidden');
 
     const savedProg = state.progress[item.id];
-    if (savedProg && savedProg.time > 15) {
+    const progMatches = progressMatchesEpisode(savedProg, savedSeason, savedEp, isSeries);
+    const resumeTime = restoreSession
+      ? Math.max(0, Number(restoreSession.time) || 0)
+      : progMatches
+        ? Number(savedProg?.time) || 0
+        : 0;
+    if (resumeTime > 15) {
       dom.resumeBtn.classList.remove('hidden');
-      dom.resumeBtn.querySelector('span').textContent = `Reanudar (${formatSeconds(savedProg.time)})`;
+      dom.resumeBtn.querySelector('span').textContent = `Reanudar (${formatSeconds(resumeTime)})`;
     } else {
       dom.resumeBtn.classList.add('hidden');
     }
@@ -1565,10 +1711,22 @@ import {
     syncModalFavBtn();
     syncModalControls();
     refreshIframe();
+    state.pendingAutoSeek = null;
+    if (restoreSession && state.modal.embedApi === 'playlatinsrc') {
+      const seekTime = Math.max(0, Math.floor(Number(restoreSession.time) || 0));
+      if (seekTime > 0) state.pendingAutoSeek = { itemId: item.id, time: seekTime };
+    }
     enrichModalMeta(item);
     loadSeriesEpisodes(item);
-    recordHistory(item, { season: state.modal.season, episode: state.modal.episode, incrementPlay: true });
-    trackMediaView(item);
+    if (!options.isRestore) {
+      recordHistory(item, { season: state.modal.season, episode: state.modal.episode, incrementPlay: true });
+      trackMediaView(item);
+    }
+    markPlaybackSessionActive();
+    savePlaybackSession({
+      time: resumeTime,
+      duration: restoreSession?.duration || savedProg?.duration || 0,
+    });
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -1582,6 +1740,8 @@ import {
     dom.embedIframe.src = 'about:blank';
     document.body.style.overflow = '';
     state.modal.item = null;
+    state.pendingAutoSeek = null;
+    clearPlaybackSession();
     if (dom.partyModal && !dom.partyModal.classList.contains('hidden')) {
       document.body.style.overflow = 'hidden';
     }
@@ -1612,11 +1772,13 @@ import {
 
     if (msgType === 'playlatinsrc:ready') {
       dom.telemetryState.textContent = 'Reproductor listo';
+      flushPendingAutoSeek();
     } else if (msgType === 'playlatinsrc:play') {
       dom.telemetryState.textContent = 'Reproduciendo';
       state.lastPlaybackPlaying = true;
       partyBroadcastPlayback('play');
       partyBroadcastTick(true);
+      flushPendingAutoSeek();
     } else if (msgType === 'playlatinsrc:pause') {
       dom.telemetryState.textContent = 'En pausa';
       state.lastPlaybackPlaying = false;
@@ -1650,6 +1812,9 @@ import {
         }
         if (Math.floor(cur) % 5 === 0) {
           savePlaybackProgress(state.modal.item.id, cur, dur);
+          if (Date.now() - (state.lastPlaybackSessionSavedAt || 0) >= 2000) {
+            savePlaybackSession({ time: cur, duration: dur });
+          }
         }
       }
     } else if (msgType === 'playlatinsrc:error') {
@@ -2017,6 +2182,18 @@ import {
     }
   }
 
+  function flushPendingAutoSeek() {
+    const pending = state.pendingAutoSeek;
+    state.pendingAutoSeek = null;
+    if (!pending || !state.modal.item || state.modal.item.id !== pending.itemId) return;
+    if (state.modal.embedApi !== 'playlatinsrc') return;
+    const time = Math.max(0, Math.floor(Number(pending.time) || 0));
+    if (time <= 0) return;
+    sendPlayerCommand('seek', [time]);
+    dom.telemetryState.textContent = `Reanudando desde ${formatSeconds(time)}...`;
+    dom.playerTelemetry.classList.remove('hidden');
+  }
+
   function applyPartyPlaybackState(payload) {
     const mid = payload?.mid;
     if (!mid || !state.modal.item || state.modal.item.id !== mid) return;
@@ -2204,6 +2381,10 @@ import {
   /* ==================== Events ==================== */
   function bindEvents() {
     window.addEventListener('message', handlePlayerMessage);
+    window.addEventListener('pagehide', () => {
+      if (!state.modal?.item || dom.playerModal.classList.contains('hidden')) return;
+      savePlaybackSession();
+    });
 
     window.addEventListener('scroll', () => {
       dom.navbar.classList.toggle('scrolled', window.scrollY > 24);
@@ -2492,6 +2673,7 @@ import {
     dom.trailerToggleBtn.addEventListener('click', () => {
       if (!state.modal.trailerYt) return;
       state.modal.mode = state.modal.mode === 'trailer' ? 'standard' : 'trailer';
+      savePlaybackSession();
       syncModalControls();
       refreshIframe();
     });
@@ -2500,10 +2682,9 @@ import {
       if (!state.modal.item) return;
       const saved = state.progress[state.modal.item.id];
       if (!saved?.time || !dom.embedIframe.contentWindow) return;
-      dom.embedIframe.contentWindow.postMessage(
-        { type: 'playlatinsrc:command', command: 'seek', args: [saved.time] },
-        '*'
-      );
+      const isSeries = state.modal.item.type === 'serial';
+      if (!progressMatchesEpisode(saved, Number(state.modal.season) || 1, Number(state.modal.episode) || 1, isSeries)) return;
+      sendPlayerCommand('seek', [saved.time]);
       dom.telemetryState.textContent = `Saltando a ${formatSeconds(saved.time)}...`;
       dom.playerTelemetry.classList.remove('hidden');
     });
@@ -2513,6 +2694,7 @@ import {
       if (state.modal.mode === 'download' || state.modal.mode === 'trailer') {
         state.modal.mode = 'standard';
       }
+      savePlaybackSession();
       syncModalControls();
       refreshIframe();
     });
@@ -2523,6 +2705,7 @@ import {
         if (!btn) return;
         state.modal.lang = btn.dataset.lang;
         if (state.modal.mode === 'trailer') state.modal.mode = 'standard';
+        savePlaybackSession();
         syncModalControls();
         refreshIframe();
       });
@@ -2532,6 +2715,7 @@ import {
       const btn = e.target.closest('[data-mode]');
       if (!btn) return;
       state.modal.mode = btn.dataset.mode;
+      savePlaybackSession();
       syncModalControls();
       refreshIframe();
     });
@@ -2548,6 +2732,10 @@ import {
           incrementPlay: false,
         });
       }
+      state.pendingAutoSeek = null;
+      state.lastPlaybackTime = 0;
+      dom.resumeBtn.classList.add('hidden');
+      savePlaybackSession({ time: 0, duration: 0 });
       renderSeriesEpisodes();
       refreshIframe();
     });
@@ -2557,6 +2745,7 @@ import {
       state.defaultProvider = state.modal.provider;
       localStorage.setItem(STORAGE_KEYS.provider, state.defaultProvider);
       trackProviderSelect(state.modal.provider, state.modal.item);
+      savePlaybackSession();
       refreshIframe();
     });
 
@@ -2581,6 +2770,10 @@ import {
         if (state.modal.item) {
           recordHistory(state.modal.item, { season: s, episode: ep, incrementPlay: true });
         }
+        state.pendingAutoSeek = null;
+        state.lastPlaybackTime = 0;
+        dom.resumeBtn.classList.add('hidden');
+        savePlaybackSession({ time: 0, duration: 0 });
         syncModalControls();
         updateQuickEpNav();
         renderSeriesEpisodes();
@@ -2602,6 +2795,10 @@ import {
         if (state.modal.item) {
           recordHistory(state.modal.item, { season: curS, episode: targetEp, incrementPlay: true });
         }
+        state.pendingAutoSeek = null;
+        state.lastPlaybackTime = 0;
+        dom.resumeBtn.classList.add('hidden');
+        savePlaybackSession({ time: 0, duration: 0 });
         updateQuickEpNav();
         syncModalControls();
         renderSeriesEpisodes();
@@ -2623,6 +2820,10 @@ import {
         if (state.modal.item) {
           recordHistory(state.modal.item, { season: curS, episode: targetEp, incrementPlay: true });
         }
+        state.pendingAutoSeek = null;
+        state.lastPlaybackTime = 0;
+        dom.resumeBtn.classList.add('hidden');
+        savePlaybackSession({ time: 0, duration: 0 });
         updateQuickEpNav();
         syncModalControls();
         renderSeriesEpisodes();
@@ -4293,12 +4494,14 @@ import {
       loadDiscoverFeed(false);
       loadTopPlayedFeed(true);
       initWatchParty();
+      const hadPartyInvite = Boolean(pendingPartyJoinCode);
       if (pendingPartyJoinCode) {
         partyInviteCode = pendingPartyJoinCode;
         dom.partyJoinInput.value = pendingPartyJoinCode;
         pendingPartyJoinCode = null;
         openPartyModal();
       }
+      if (!hadPartyInvite) restorePlaybackSession();
       maybeShowWelcomeModal();
       if (localStorage.getItem(STORAGE_KEYS.braveTipDismissed) && dom.braveTip) {
         dom.braveTip.classList.add('hidden');

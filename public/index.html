@@ -286,6 +286,7 @@
         <span class="footer-copyright">© 2025 PelisStart. Todos los derechos reservados.</span>
         <nav class="footer-legal-links" aria-label="Legal">
           <button type="button" class="footer-legal-link" data-legal-section="aviso">Aviso legal</button>
+          <button type="button" class="footer-legal-link" data-legal-section="terminos">Términos</button>
           <button type="button" class="footer-legal-link" data-legal-section="dmca">DMCA</button>
           <button type="button" class="footer-legal-link" data-legal-section="privacidad">Privacidad</button>
         </nav>
@@ -695,6 +696,26 @@
     </div>
   </div>
 
+  <!-- Age Gate (18+) -->
+  <div id="ageGateModal" class="age-gate-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ageGateTitle">
+    <div class="age-gate-card">
+      <span class="age-gate-icon" aria-hidden="true">🔞</span>
+      <h2 id="ageGateTitle">Verificación de edad</h2>
+      <p>
+        PelisStart contiene títulos para <strong>mayores de 18 años</strong>. Para continuar debes confirmar que
+        cumples con la mayoría de edad en tu país o región.
+      </p>
+      <p class="age-gate-note">
+        Si no cumples con este requisito, por favor abandona el sitio. Al continuar aceptas los
+        <button type="button" class="auth-legal-link" data-legal-section="terminos">Términos de uso</button>.
+      </p>
+      <div class="age-gate-actions">
+        <button id="ageGateConfirmBtn" class="btn btn-play" type="button">Tengo 18+ años, entrar</button>
+        <button id="ageGateExitBtn" class="btn btn-glass" type="button">Salir del sitio</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Legal / DMCA Modal -->
   <div id="legalModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
     <div class="modal-backdrop" id="legalModalBackdrop"></div>
@@ -821,6 +842,40 @@
               Analisaremos e agiremos sobre solicitações válidas em até <strong>48–72 horas</strong>. Solicitações
               incompletas ou abusivas serão descartadas.
             </p>
+          </div>
+        </section>
+
+        <section class="legal-section" id="legal-terminos">
+          <h3>Términos de uso</h3>
+          <div class="legal-lang legal-lang-es">
+            <ul>
+              <li>El acceso y uso de PelisStart implica la aceptación de estos términos y del aviso legal.</li>
+              <li>Debes tener <strong>18 años o más</strong> para usar el sitio.</li>
+              <li>Está prohibido el uso comercial, la re-subida de contenido, la ingeniería inversa y cualquier actividad ilegal.</li>
+              <li>El contenido se reproduce mediante proveedores externos independientes; PelisStart no es responsable de su disponibilidad, calidad ni licencias.</li>
+              <li>Podemos suspender cuentas que incumplan estos términos o abusen del servicio.</li>
+              <li>Estos términos se rigen por la legislación del país donde opere el servicio.</li>
+            </ul>
+          </div>
+          <div class="legal-lang legal-lang-en">
+            <ul>
+              <li>Accessing and using PelisStart means you accept these terms and the legal notice.</li>
+              <li>You must be <strong>18 years of age or older</strong> to use the site.</li>
+              <li>Commercial use, re-uploading content, reverse engineering and any illegal activity are prohibited.</li>
+              <li>Content is played via independent third-party providers; PelisStart is not responsible for its availability, quality or licenses.</li>
+              <li>We may suspend accounts that violate these terms or abuse the service.</li>
+              <li>These terms are governed by the laws of the country where the service operates.</li>
+            </ul>
+          </div>
+          <div class="legal-lang legal-lang-pt">
+            <ul>
+              <li>O acesso e uso do PelisStart implica a aceitação destes termos e do aviso legal.</li>
+              <li>Você deve ter <strong>18 anos ou mais</strong> para usar o site.</li>
+              <li>É proibido uso comercial, re-upload de conteúdo, engenharia reversa e qualquer atividade ilegal.</li>
+              <li>O conteúdo é reproduzido por provedores externos independentes; o PelisStart não é responsável por disponibilidade, qualidade ou licenças.</li>
+              <li>Podemos suspender contas que violem estes termos ou abusem do serviço.</li>
+              <li>Estes termos são regidos pelas leis do país onde o serviço opera.</li>
+            </ul>
           </div>
         </section>
 
@@ -1485,6 +1540,10 @@
             <label class="auth-field">
               <span>Nombre visible (opcional)</span>
               <input id="authRegisterName" type="text" maxlength="80" autocomplete="name" />
+            </label>
+            <label class="auth-field auth-check">
+              <input id="authAcceptTerms" type="checkbox" required />
+              <span>Acepto los <button type="button" class="auth-legal-link" data-legal-section="terminos">Términos</button> y la <button type="button" class="auth-legal-link" data-legal-section="privacidad">Política de privacidad</button></span>
             </label>
             <button id="authRegisterBtn" class="btn btn-play btn-sm" type="submit">Crear cuenta</button>
             <div id="authRegisterFeedback" class="auth-feedback hidden"></div>

@@ -84,6 +84,8 @@ import {
     adminModal: 'pelisstart_admin_modal_v1',
     welcomeSeen: 'pelisstart_welcome_seen_v1',
     legalLang: 'pelisstart_legal_lang_v1',
+    ageConfirmed: 'pelisstart_age_confirmed_v1',
+    termsAccepted: 'pelisstart_terms_accepted_v1',
     braveTipDismissed: 'pelisstart_brave_tip_v1',
     appVersion: 'pelisstart_app_version_v1',
   };
@@ -342,6 +344,10 @@ import {
     legalModal: document.getElementById('legalModal'),
     legalModalBackdrop: document.getElementById('legalModalBackdrop'),
     closeLegalModalBtn: document.getElementById('closeLegalModalBtn'),
+    ageGateModal: document.getElementById('ageGateModal'),
+    ageGateConfirmBtn: document.getElementById('ageGateConfirmBtn'),
+    ageGateExitBtn: document.getElementById('ageGateExitBtn'),
+    authAcceptTerms: document.getElementById('authAcceptTerms'),
     adventModal: document.getElementById('adventModal'),
     adventModalBackdrop: document.getElementById('adventModalBackdrop'),
     closeAdventModalBtn: document.getElementById('closeAdventModalBtn'),
@@ -2339,10 +2345,19 @@ import {
         setAuthFeedback(dom.authRegisterFeedback, 'Escribe tu correo y contraseña.', 'error');
         return;
       }
+      if (!dom.authAcceptTerms?.checked) {
+        setAuthFeedback(dom.authRegisterFeedback, 'Debes aceptar los Términos y la Política de privacidad para crear una cuenta.', 'error');
+        return;
+      }
       dom.authRegisterBtn.disabled = true;
       setAuthFeedback(dom.authRegisterFeedback, 'Creando cuenta…', 'success');
       try {
         const result = await signUp({ email, password, displayName });
+        try {
+          localStorage.setItem(STORAGE_KEYS.termsAccepted, new Date().toISOString());
+        } catch {
+          // ignore
+        }
         if (result?.needsConfirmation) {
           setAuthFeedback(dom.authRegisterFeedback, 'Cuenta creada. Confirma tu correo; un administrador aprobará tu acceso.', 'success');
           dom.authRegisterPassword.value = '';
@@ -3628,12 +3643,13 @@ import {
       });
     }
 
-    // Legal Modal Events (footer links)
-    document.querySelectorAll('.footer-legal-link[data-legal-section]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const section = btn.dataset.legalSection;
-        openLegalModal(section);
-      });
+    // Legal Modal Events (footer + auth/age-gate links via delegation)
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-legal-section]');
+      if (!link) return;
+      e.preventDefault();
+      closeAuthModal();
+      openLegalModal(link.dataset.legalSection);
     });
     if (dom.legalModalBackdrop) {
       dom.legalModalBackdrop.addEventListener('click', closeLegalModal);
@@ -3643,6 +3659,13 @@ import {
     }
     document.querySelectorAll('.legal-lang-btn[data-legal-lang]').forEach((btn) => {
       btn.addEventListener('click', () => setLegalLang(btn.dataset.legalLang));
+    });
+    dom.ageGateConfirmBtn?.addEventListener('click', confirmAgeGate);
+    dom.ageGateExitBtn?.addEventListener('click', () => {
+      const card = dom.ageGateModal?.querySelector('.age-gate-card');
+      if (card) {
+        card.innerHTML = '<h2>Hasta pronto 👋</h2><p>Puedes cerrar esta pestaña. PelisStart es solo para mayores de 18 años.</p>';
+      }
     });
 
     // Advent Calendar Events
@@ -4521,6 +4544,37 @@ import {
     }
   }
 
+  function isAgeConfirmed() {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.ageConfirmed) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function maybeShowAgeGate() {
+    if (isAgeConfirmed() || !dom.ageGateModal) return;
+    dom.ageGateModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function confirmAgeGate() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ageConfirmed, '1');
+    } catch {
+      // ignore
+    }
+    dom.ageGateModal?.classList.add('hidden');
+    if (
+      dom.playerModal.classList.contains('hidden') &&
+      dom.adventModal.classList.contains('hidden') &&
+      (!dom.legalModal || dom.legalModal.classList.contains('hidden')) &&
+      (!dom.apiModal || dom.apiModal.classList.contains('hidden'))
+    ) {
+      document.body.style.overflow = '';
+    }
+  }
+
   function setLegalLang(lang) {
     if (!dom.legalModal) return;
     const body = dom.legalModal.querySelector('.legal-body');
@@ -5316,6 +5370,7 @@ import {
 
     /* ==================== Init ==================== */
     function init() {
+      maybeShowAgeGate();
       updateFavBadge();
       bindEvents();
       initSnowfall();

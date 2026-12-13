@@ -5324,3 +5324,43 @@ a {
   font-weight: 700;
 }
 .admin-approve-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Admin requests pagination / max height ---------- */
+#adminTabRequests .admin-table-wrap {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.admin-page-info {
+  font-size: 0.8rem;
+  color: var(--text-dim, #aaa);
+}
+.admin-pagination .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Admin requests fixed height ---------- */
+.admin-tab-panel {
+  min-height: 70vh;
+}
+#adminTabRequests {
+  display: flex;
+  flex-direction: column;
+}
+#adminTabRequests .admin-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#adminTabRequests .admin-table-wrap {
+  flex: 1;
+  min-height: 260px;
+}

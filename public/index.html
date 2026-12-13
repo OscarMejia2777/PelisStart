@@ -73,13 +73,13 @@
           <span id="authBtnLabel" class="admin-pill-label">Entrar</span>
         </button>
 
-        <button id="adminBtn" class="admin-pill-btn" type="button" title="Panel de estadísticas"
-          aria-label="Panel de estadísticas">
+        <button id="adminBtn" class="admin-pill-btn hidden" type="button" title="Panel de administración"
+          aria-label="Panel de administración">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
             aria-hidden="true">
             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round" />
           </svg>
-          <span class="admin-pill-label">Stats</span>
+          <span class="admin-pill-label">Admin</span>
         </button>
 
         <!-- Hamburger Menu Button (Categorías + Navegación móvil) -->
@@ -183,11 +183,11 @@
               </svg>
               <span id="mobileAuthBtnLabel">Entrar</span>
             </button>
-            <button id="mobileAdminBtn" class="mobile-tool-btn mobile-stats-btn" type="button">
+            <button id="mobileAdminBtn" class="mobile-tool-btn mobile-stats-btn hidden" type="button">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round" />
               </svg>
-              <span>Stats</span>
+              <span>Admin</span>
             </button>
           </div>
         </div>
@@ -1227,6 +1227,11 @@
                 </thead>
                 <tbody id="adminRequestsBody"></tbody>
               </table>
+            </div>
+            <div class="admin-pagination">
+              <button id="adminRequestsPrev" class="btn btn-glass btn-sm" type="button">‹ Anterior</button>
+              <span id="adminRequestsPageInfo" class="admin-page-info"></span>
+              <button id="adminRequestsNext" class="btn btn-glass btn-sm" type="button">Siguiente ›</button>
             </div>
           </section>
         </div>

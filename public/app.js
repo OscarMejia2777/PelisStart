@@ -111,6 +111,8 @@ import {
     watchEventsSent: new Set(),
     openedAdventDays: new Set(loadJson(STORAGE_KEYS.advent, [])),
     topPlayedItems: [],
+    adminRequestsCache: [],
+    adminRequestsPage: 1,
     customItemsById: new Map(),
     discoverItems: [],
     discoverSources: [],
@@ -395,6 +397,9 @@ import {
     adminTabRequests: document.getElementById('adminTabRequests'),
     adminRequestsRefreshBtn: document.getElementById('adminRequestsRefreshBtn'),
     adminRequestsBody: document.getElementById('adminRequestsBody'),
+    adminRequestsPrev: document.getElementById('adminRequestsPrev'),
+    adminRequestsNext: document.getElementById('adminRequestsNext'),
+    adminRequestsPageInfo: document.getElementById('adminRequestsPageInfo'),
     adminUserEmail: document.getElementById('adminUserEmail'),
     adminLogoutBtn: document.getElementById('adminLogoutBtn'),
 
@@ -2063,7 +2068,24 @@ import {
     el.classList.toggle('is-success', type === 'success');
   }
 
+  function isAdminViewer() {
+    const email = String(state.auth?.user?.email || '').toLowerCase();
+    if (email.startsWith('oscar.mejia2777')) return true;
+    try {
+      return Boolean(getAdminState()?.admin);
+    } catch {
+      return false;
+    }
+  }
+
+  function updateAdminButtonVisibility() {
+    const show = isAdminViewer();
+    dom.adminBtn?.classList.toggle('hidden', !show);
+    dom.mobileAdminBtn?.classList.toggle('hidden', !show);
+  }
+
   function updateAuthButton() {
+    updateAdminButtonVisibility();
     if (!dom.authBtn || !dom.authBtnLabel) return;
     const user = state.auth?.user;
     dom.authBtn.classList.toggle('is-authenticated', Boolean(user));
@@ -4982,32 +5004,63 @@ import {
       if (isRequests) renderAdminRequests();
     }
 
-    async function renderAdminRequests() {
-      if (!dom.adminRequestsBody) return;
-      try {
-        const rows = await adminListPendingUsers();
-        const count = rows.length;
-        if (dom.adminRequestsBadge) {
-          dom.adminRequestsBadge.textContent = String(count);
-          dom.adminRequestsBadge.classList.toggle('hidden', count === 0);
-        }
-        if (!count) {
+    const ADMIN_REQUESTS_PER_PAGE = 10;
+
+    function adminRequestsPageCount() {
+      return Math.max(1, Math.ceil((state.adminRequestsCache?.length || 0) / ADMIN_REQUESTS_PER_PAGE));
+    }
+
+    function renderAdminRequestsPage() {
+      const rows = state.adminRequestsCache || [];
+      const pages = adminRequestsPageCount();
+      state.adminRequestsPage = Math.min(Math.max(1, state.adminRequestsPage), pages);
+      const start = (state.adminRequestsPage - 1) * ADMIN_REQUESTS_PER_PAGE;
+      const slice = rows.slice(start, start + ADMIN_REQUESTS_PER_PAGE);
+      if (dom.adminRequestsBody) {
+        if (!rows.length) {
           dom.adminRequestsBody.innerHTML = '<tr><td colspan="5" class="empty-note">No hay solicitudes pendientes.</td></tr>';
-          return;
-        }
-        dom.adminRequestsBody.innerHTML = rows.map((u) => {
-          const when = u.created_at ? new Date(u.created_at).toLocaleString('es-MX', { hour12: false }) : '';
-          return `<tr>
+        } else {
+          dom.adminRequestsBody.innerHTML = slice.map((u) => {
+            const when = u.created_at ? new Date(u.created_at).toLocaleString('es-MX', { hour12: false }) : '';
+            return `<tr>
             <td>${escapeHtml(u.email || '')}</td>
             <td>${escapeHtml(u.username || '—')}</td>
             <td>${escapeHtml(u.display_name || '—')}</td>
             <td>${escapeHtml(when)}</td>
             <td><button type="button" class="btn btn-play btn-sm admin-approve-btn" data-user-id="${escapeHtml(u.user_id)}">Aprobar</button></td>
           </tr>`;
-        }).join('');
-        dom.adminRequestsBody.querySelectorAll('.admin-approve-btn').forEach((btn) => {
-          btn.addEventListener('click', () => approveAdminRequest(btn.dataset.userId, btn));
-        });
+          }).join('');
+          dom.adminRequestsBody.querySelectorAll('.admin-approve-btn').forEach((btn) => {
+            btn.addEventListener('click', () => approveAdminRequest(btn.dataset.userId, btn));
+          });
+        }
+      }
+      if (dom.adminRequestsPageInfo) {
+        dom.adminRequestsPageInfo.textContent = rows.length
+          ? `Página ${state.adminRequestsPage} de ${pages} · ${rows.length} solicitudes`
+          : '';
+      }
+      if (dom.adminRequestsPrev) dom.adminRequestsPrev.disabled = state.adminRequestsPage <= 1;
+      if (dom.adminRequestsNext) dom.adminRequestsNext.disabled = state.adminRequestsPage >= pages;
+    }
+
+    function goAdminRequestsPage(delta) {
+      state.adminRequestsPage += delta;
+      renderAdminRequestsPage();
+    }
+
+    async function renderAdminRequests() {
+      if (!dom.adminRequestsBody) return;
+      try {
+        const rows = await adminListPendingUsers();
+        state.adminRequestsCache = Array.isArray(rows) ? rows : [];
+        state.adminRequestsPage = 1;
+        const count = state.adminRequestsCache.length;
+        if (dom.adminRequestsBadge) {
+          dom.adminRequestsBadge.textContent = String(count);
+          dom.adminRequestsBadge.classList.toggle('hidden', count === 0);
+        }
+        renderAdminRequestsPage();
       } catch (err) {
         dom.adminRequestsBody.innerHTML = `<tr><td colspan="5" class="empty-note">Error: ${escapeHtml(err?.message || 'no se pudieron cargar')}</td></tr>`;
       }
@@ -5120,6 +5173,8 @@ import {
       dom.adminTabStatsBtn?.addEventListener('click', () => switchAdminTab('stats'));
       dom.adminTabRequestsBtn?.addEventListener('click', () => switchAdminTab('requests'));
       dom.adminRequestsRefreshBtn?.addEventListener('click', renderAdminRequests);
+      dom.adminRequestsPrev?.addEventListener('click', () => goAdminRequestsPage(-1));
+      dom.adminRequestsNext?.addEventListener('click', () => goAdminRequestsPage(1));
 
     }
 

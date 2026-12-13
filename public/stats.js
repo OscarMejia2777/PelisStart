@@ -1,5 +1,8 @@
-// PelisStart anonymous usage stats: page views, searches, media views, provider picks and plays.
-// Writes directly to Supabase PostgREST with the publishable key (no accounts, no auth).
+import { getAuthSession } from './auth.js';
+
+// PelisStart usage stats: page views, searches, media views, provider picks and plays.
+// Writes directly to Supabase PostgREST. Guests use the publishable key + session_id;
+// logged-in users send their access token so events are attributed via user_id.
 
 const SESSION_KEY = 'pelisstart_stats_sid_v1';
 const GEO_KEY = 'pelisstart_geo_v1';
@@ -50,15 +53,16 @@ async function ensureConfig() {
   return initPromise;
 }
 
-async function restInsert(table, row) {
+async function restInsert(table, row, session = null) {
   const cfg = await ensureConfig();
   if (!cfg) return false;
+  const token = session?.access_token || cfg.publishableKey;
   try {
     const res = await fetch(`${cfg.url}/rest/v1/${table}`, {
       method: 'POST',
       headers: {
         apikey: cfg.publishableKey,
-        Authorization: `Bearer ${cfg.publishableKey}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         Prefer: 'return=minimal',
       },
@@ -183,8 +187,10 @@ export function trackEvent(eventType, fields = {}, dedupeKey = null) {
 
   (async () => {
     const geo = await getGeoInfo();
+    const session = await getAuthSession().catch(() => null);
     restInsert('web_events', {
       session_id: getSessionId(),
+      user_id: session?.user?.id || null,
       event_type: eventType,
       ...getDeviceInfo(),
       ...geo,
@@ -196,7 +202,7 @@ export function trackEvent(eventType, fields = {}, dedupeKey = null) {
       section: sanitizeText(fields.section, 32),
       referrer: sanitizeText(fields.referrer, 120),
       meta: fields.meta && typeof fields.meta === 'object' ? fields.meta : {},
-    });
+    }, session);
   })();
 }
 
@@ -252,9 +258,11 @@ export async function recordPlayEvent(item, episodeKey = '', provider = '') {
 
   const cfg = await ensureConfig();
   if (!cfg) return false;
+  const session = await getAuthSession().catch(() => null);
 
   const providerClean = sanitizeText(provider, 64);
   const ok = await restInsert('media_play_events', {
+    user_id: session?.user?.id || null,
     media_id: sanitizeText(item.id, 64),
     media_type: normalizeMediaType(item.type),
     title: sanitizeText(item.title, 240),
@@ -273,7 +281,7 @@ export async function recordPlayEvent(item, episodeKey = '', provider = '') {
       sources: item.sources || null,
       episode: sanitizeText(episodeKey, 32),
     },
-  });
+  }, session);
 
   if (ok) {
     trackEvent('play', { ...mediaFields({ ...item, _provider: providerClean }), meta: { episode: sanitizeText(episodeKey, 32) } });

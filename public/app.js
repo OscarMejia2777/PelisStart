@@ -34,6 +34,19 @@ import {
   unlinkMember,
 } from './device-sync.js';
 import {
+  initAuth,
+  signUp,
+  signIn,
+  signOut,
+} from './auth.js';
+import {
+  accountSyncFavorite,
+  accountSyncHistory,
+  accountSyncProgress,
+  accountSyncWatchedEpisodes,
+  loadAccountData,
+} from './account-sync.js';
+import {
   getPartyName,
   setPartyName,
   getRoomCode,
@@ -113,6 +126,7 @@ import {
     lastPlaybackSessionSavedAt: 0,
     pendingAutoSeek: null,
     playbackSessionRestored: false,
+    auth: { user: null, ready: false },
     modal: {
       item: null,
       mode: 'standard', // 'standard' | 'download' | 'trailer'
@@ -263,6 +277,31 @@ import {
     syncMembers: document.getElementById('syncMembers'),
     syncUnlinkBtn: document.getElementById('syncUnlinkBtn'),
 
+    authBtn: document.getElementById('authBtn'),
+    authBtnLabel: document.getElementById('authBtnLabel'),
+    authModal: document.getElementById('authModal'),
+    authModalBackdrop: document.getElementById('authModalBackdrop'),
+    closeAuthModalBtn: document.getElementById('closeAuthModalBtn'),
+    authFormsView: document.getElementById('authFormsView'),
+    authAccountView: document.getElementById('authAccountView'),
+    authTabLogin: document.getElementById('authTabLogin'),
+    authTabRegister: document.getElementById('authTabRegister'),
+    authLoginForm: document.getElementById('authLoginForm'),
+    authRegisterForm: document.getElementById('authRegisterForm'),
+    authLoginEmail: document.getElementById('authLoginEmail'),
+    authLoginPassword: document.getElementById('authLoginPassword'),
+    authLoginBtn: document.getElementById('authLoginBtn'),
+    authLoginFeedback: document.getElementById('authLoginFeedback'),
+    authRegisterEmail: document.getElementById('authRegisterEmail'),
+    authRegisterPassword: document.getElementById('authRegisterPassword'),
+    authRegisterName: document.getElementById('authRegisterName'),
+    authRegisterBtn: document.getElementById('authRegisterBtn'),
+    authRegisterFeedback: document.getElementById('authRegisterFeedback'),
+    authAvatar: document.getElementById('authAvatar'),
+    authAccountName: document.getElementById('authAccountName'),
+    authAccountEmail: document.getElementById('authAccountEmail'),
+    authLogoutBtn: document.getElementById('authLogoutBtn'),
+
     adventBtn: document.getElementById('adventBtn'),
     welcomeModal: document.getElementById('welcomeModal'),
     welcomeModalBackdrop: document.getElementById('welcomeModalBackdrop'),
@@ -343,7 +382,9 @@ import {
       localStorage.setItem(key, JSON.stringify(value));
       if (SYNC_STORAGE_KEYS.has(key)) {
         localStorage.setItem(DEVICE_DATA_TS_KEY, String(Date.now()));
-        scheduleDeviceSync(buildDeviceSyncPayload);
+        if (!state.auth?.user) {
+          scheduleDeviceSync(buildDeviceSyncPayload);
+        }
       }
     } catch {
       // Ignore storage quota issues
@@ -452,6 +493,10 @@ import {
       syncModalFavBtn();
     }
     renderCatalog();
+    if (state.auth?.user) {
+      const favItem = resolved || findItemById(id) || { id, title: id, type: 'movie' };
+      accountSyncFavorite(favItem, added).catch(() => {});
+    }
   }
 
   function markEpisodeWatchedLocal(mediaId, season, episode) {
@@ -462,6 +507,10 @@ import {
       list.push(key);
       state.watchedEpisodes[mediaId] = list.slice(-400);
       saveJson(STORAGE_KEYS.watchedEps, state.watchedEpisodes);
+      if (state.auth?.user) {
+        const item = findItemById(mediaId) || { id: mediaId, type: 'serial', title: mediaId };
+        accountSyncWatchedEpisodes(mediaId, state.watchedEpisodes[mediaId], item).catch(() => {});
+      }
     }
     return state.watchedEpisodes[mediaId];
   }
@@ -504,6 +553,10 @@ import {
     });
     state.history = filtered.slice(0, 24);
     saveJson(STORAGE_KEYS.history, state.history);
+    if (state.auth?.user) {
+      const saved = state.history.find((entry) => entry.id === item.id);
+      if (saved) accountSyncHistory(item, saved).catch(() => {});
+    }
 
     const epTag = item.type === 'serial' ? `S${season}E${episode}` : 'movie';
     const provider = state.modal?.provider || state.defaultProvider || '';
@@ -534,6 +587,10 @@ import {
       updatedAt: Date.now(),
     };
     saveJson(STORAGE_KEYS.progress, state.progress);
+    if (state.auth?.user) {
+      const item = state.modal?.item?.id === id ? state.modal.item : findItemById(id);
+      accountSyncProgress(id, state.progress[id], item || { id, title: id, type: 'movie' }).catch(() => {});
+    }
   }
 
   function buildPlaybackItemSnapshot(item) {
@@ -2001,6 +2058,260 @@ import {
       await refreshSyncPanel();
     } else {
       showToast('No se pudo desvincular');
+    }
+  }
+
+  /* ==================== User Account Auth ==================== */
+  function setAuthFeedback(el, message, type = 'error') {
+    if (!el) return;
+    el.textContent = message || '';
+    el.classList.toggle('hidden', !message);
+    el.classList.toggle('is-error', type === 'error');
+    el.classList.toggle('is-success', type === 'success');
+  }
+
+  function updateAuthButton() {
+    if (!dom.authBtn || !dom.authBtnLabel) return;
+    const user = state.auth?.user;
+    dom.authBtn.classList.toggle('is-authenticated', Boolean(user));
+    dom.authBtnLabel.textContent = user ? String(user.email || 'Cuenta').split('@')[0] : 'Entrar';
+    dom.authBtn.title = user ? `Sesión: ${user.email || 'cuenta'}` : 'Cuenta de usuario';
+  }
+
+  function switchAuthTab(tab) {
+    const isLogin = tab === 'login';
+    dom.authTabLogin?.classList.toggle('active', isLogin);
+    dom.authTabRegister?.classList.toggle('active', !isLogin);
+    dom.authLoginForm?.classList.toggle('hidden', !isLogin);
+    dom.authRegisterForm?.classList.toggle('hidden', isLogin);
+  }
+
+  function openAuthModal() {
+    if (!dom.authModal) return;
+    if (state.auth?.user) {
+      renderAuthAccountView(state.auth.user);
+    } else {
+      switchAuthTab('login');
+      dom.authFormsView?.classList.remove('hidden');
+      dom.authAccountView?.classList.add('hidden');
+      setAuthFeedback(dom.authLoginFeedback, '');
+      setAuthFeedback(dom.authRegisterFeedback, '');
+    }
+    if (dom.mobileMenu) dom.mobileMenu.classList.add('hidden');
+    dom.authModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeAuthModal() {
+    if (!dom.authModal) return;
+    dom.authModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function renderAuthAccountView(user) {
+    if (!dom.authAccountView) return;
+    dom.authFormsView?.classList.add('hidden');
+    dom.authAccountView?.classList.remove('hidden');
+    const name = user?.user_metadata?.display_name || user?.user_metadata?.username || user?.email || 'Usuario';
+    const initial = String(name).trim().charAt(0).toUpperCase() || '?';
+    if (dom.authAvatar) dom.authAvatar.textContent = initial;
+    if (dom.authAccountName) dom.authAccountName.textContent = name;
+    if (dom.authAccountEmail) dom.authAccountEmail.textContent = user?.email || '';
+  }
+
+  function accountMetaToItem(row, meta = {}) {
+    return {
+      id: row?.media_id || '',
+      title: row?.title || meta.title || row?.media_id || '',
+      type: row?.media_type === 'serial' ? 'serial' : 'movie',
+      year: row?.year || meta.year || '',
+      rating: row?.rating || meta.rating || '',
+      duration: row?.duration || meta.duration || '',
+      poster: row?.poster || meta.poster || '',
+      backdrop: row?.backdrop || meta.backdrop || '',
+      categories: Array.isArray(meta.categories) ? meta.categories : [],
+      synopsis: meta.synopsis || '',
+      imdbId: meta.imdbId || '',
+      tmdbId: meta.tmdbId || '',
+      trailerYt: meta.trailerYt || '',
+      source: meta.source || '',
+      sources: meta.sources || null,
+      isDirect: Boolean(meta.isDirect),
+    };
+  }
+
+  function applyAccountData(data) {
+    state.favorites = new Set();
+    state.history = [];
+    state.progress = {};
+    state.watchedEpisodes = {};
+
+    (data?.favorites || []).forEach((row) => {
+      const item = accountMetaToItem(row, row?.metadata || {});
+      if (!item.id) return;
+      state.customItemsById.set(item.id, item);
+      state.favorites.add(item.id);
+    });
+
+    const rows = (data?.history || [])
+      .slice()
+      .sort((a, b) => Date.parse(b.last_watched_at || 0) - Date.parse(a.last_watched_at || 0));
+
+    state.history = rows.slice(0, 24).map((row) => {
+      const meta = row.media_data || {};
+      const item = accountMetaToItem(row, meta);
+      state.customItemsById.set(item.id, item);
+      return {
+        ...item,
+        lastSeason: Math.max(1, Number(row.last_season) || 1),
+        lastEpisode: Math.max(1, Number(row.last_episode) || 1),
+        watchedEpisodes: Array.isArray(row.watched_episodes) ? row.watched_episodes : [],
+        ts: Date.parse(row.last_watched_at || '') || Number(meta.ts) || Date.now(),
+      };
+    });
+
+    rows.forEach((row) => {
+      const id = row.media_id;
+      if (!id) return;
+      if (Array.isArray(row.watched_episodes) && row.watched_episodes.length) {
+        state.watchedEpisodes[id] = row.watched_episodes.slice(0, 400);
+      }
+      if (Number(row.progress_seconds) > 0) {
+        state.progress[id] = {
+          time: Math.max(0, Math.floor(Number(row.progress_seconds) || 0)),
+          duration: Math.max(0, Math.floor(Number(row.duration_seconds) || 0)),
+          season: Math.max(1, Number(row.last_season) || 1),
+          episode: Math.max(1, Number(row.last_episode) || 1),
+          updatedAt: Date.parse(row.last_watched_at || '') || Date.now(),
+        };
+      }
+    });
+
+    saveJson(STORAGE_KEYS.favorites, Array.from(state.favorites));
+    saveJson(STORAGE_KEYS.history, state.history);
+    saveJson(STORAGE_KEYS.progress, state.progress);
+    saveJson(STORAGE_KEYS.watchedEps, state.watchedEpisodes);
+    updateFavBadge();
+    renderCatalog();
+    if (state.modal?.item) syncModalFavBtn();
+  }
+
+  async function handleUserLogin(user) {
+    state.auth.user = user;
+    state.auth.ready = true;
+    updateAuthButton();
+    closeAuthModal();
+    showToast(`Sesión iniciada como ${user?.email || 'usuario'}`);
+    const data = await loadAccountData();
+    if (data) {
+      applyAccountData(data);
+    } else {
+      showToast('No se pudo cargar tu cuenta; se usará el modo invitado local');
+    }
+  }
+
+  function handleUserLogout() {
+    if (!state.auth.user) return;
+    state.auth.user = null;
+    state.auth.ready = false;
+    updateAuthButton();
+    state.favorites = new Set();
+    state.history = [];
+    state.progress = {};
+    state.watchedEpisodes = {};
+    saveJson(STORAGE_KEYS.favorites, []);
+    saveJson(STORAGE_KEYS.history, []);
+    saveJson(STORAGE_KEYS.progress, {});
+    saveJson(STORAGE_KEYS.watchedEps, {});
+    updateFavBadge();
+    renderCatalog();
+    if (state.modal?.item) syncModalFavBtn();
+    showToast('Sesión cerrada');
+  }
+
+  async function handleAuthChange({ event, user } = {}) {
+    if (user && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
+      if (state.auth.user?.id !== user.id) {
+        await handleUserLogin(user);
+      }
+    } else if (!user && state.auth.user && event !== 'TOKEN_REFRESHED') {
+      handleUserLogout();
+    }
+    updateAuthButton();
+  }
+
+  function bindAuthEvents() {
+    if (!dom.authBtn) return;
+    dom.authBtn.addEventListener('click', openAuthModal);
+    dom.closeAuthModalBtn?.addEventListener('click', closeAuthModal);
+    dom.authModalBackdrop?.addEventListener('click', closeAuthModal);
+    dom.authTabLogin?.addEventListener('click', () => switchAuthTab('login'));
+    dom.authTabRegister?.addEventListener('click', () => switchAuthTab('register'));
+
+    dom.authLoginForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = dom.authLoginEmail?.value.trim() || '';
+      const password = dom.authLoginPassword?.value || '';
+      if (!email || !password) {
+        setAuthFeedback(dom.authLoginFeedback, 'Escribe tu correo y contraseña.', 'error');
+        return;
+      }
+      dom.authLoginBtn.disabled = true;
+      setAuthFeedback(dom.authLoginFeedback, 'Entrando…', 'success');
+      try {
+        await signIn({ email, password });
+        setAuthFeedback(dom.authLoginFeedback, '', 'success');
+        if (dom.authLoginPassword) dom.authLoginPassword.value = '';
+      } catch (err) {
+        setAuthFeedback(dom.authLoginFeedback, err?.message || 'No se pudo iniciar sesión.', 'error');
+      } finally {
+        dom.authLoginBtn.disabled = false;
+      }
+    });
+
+    dom.authRegisterForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = dom.authRegisterEmail?.value.trim() || '';
+      const password = dom.authRegisterPassword?.value || '';
+      const displayName = dom.authRegisterName?.value.trim() || '';
+      if (!email || !password) {
+        setAuthFeedback(dom.authRegisterFeedback, 'Escribe tu correo y contraseña.', 'error');
+        return;
+      }
+      dom.authRegisterBtn.disabled = true;
+      setAuthFeedback(dom.authRegisterFeedback, 'Creando cuenta…', 'success');
+      try {
+        const result = await signUp({ email, password, displayName });
+        if (result?.needsConfirmation) {
+          setAuthFeedback(dom.authRegisterFeedback, 'Cuenta creada. Revisa tu correo para confirmar el acceso.', 'success');
+          dom.authRegisterPassword.value = '';
+        } else {
+          setAuthFeedback(dom.authRegisterFeedback, '', 'success');
+        }
+      } catch (err) {
+        setAuthFeedback(dom.authRegisterFeedback, err?.message || 'No se pudo crear la cuenta.', 'error');
+      } finally {
+        dom.authRegisterBtn.disabled = false;
+      }
+    });
+
+    dom.authLogoutBtn?.addEventListener('click', async () => {
+      try {
+        await signOut();
+      } catch {
+        // Local cleanup still runs below.
+      }
+      handleUserLogout();
+    });
+  }
+
+  async function initUserAuth() {
+    try {
+      await initAuth(handleAuthChange);
+      updateAuthButton();
+    } catch {
+      state.auth.ready = true;
+      updateAuthButton();
     }
   }
 
@@ -4480,10 +4791,14 @@ import {
       initSnowfall();
       initStats();
       initAdminPanel();
-      pullDeviceSync().then((res) => {
-        if (res?.enabled && res.hasRemote && !res.adopted) {
-          scheduleDeviceSync(buildDeviceSyncPayload);
-        }
+      bindAuthEvents();
+      initUserAuth().then(() => {
+        if (state.auth?.user) return;
+        pullDeviceSync().then((res) => {
+          if (res?.enabled && res.hasRemote && !res.adopted) {
+            scheduleDeviceSync(buildDeviceSyncPayload);
+          }
+        });
       });
       loadProviders();
       loadApiConfig();

@@ -63,6 +63,16 @@
           <span class="advent-pill-label">Adviento</span>
         </button>
 
+        <button id="authBtn" class="admin-pill-btn auth-pill-btn" type="button"
+          title="Cuenta de usuario" aria-label="Cuenta de usuario">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke-linecap="round" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+          <span id="authBtnLabel" class="admin-pill-label">Entrar</span>
+        </button>
+
         <button id="adminBtn" class="admin-pill-btn" type="button" title="Panel de estadísticas"
           aria-label="Panel de estadísticas">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
@@ -1230,6 +1240,78 @@
         <div class="admin-panel-foot">
           <span id="adminUserEmail"></span>
           <button id="adminLogoutBtn" class="btn btn-glass btn-sm" type="button">Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Account Modal (login / register / session) -->
+  <div id="authModal" class="player-modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-backdrop" id="authModalBackdrop"></div>
+    <div class="modal-shell auth-modal-shell">
+      <div class="modal-holiday-bar" aria-hidden="true"></div>
+      <div class="modal-topbar">
+        <div class="modal-title-group">
+          <span class="pill-badge pill-accent">Cuenta</span>
+          <h2 id="authModalTitle">Tu cuenta de PelisStart</h2>
+        </div>
+        <button id="closeAuthModalBtn" class="close-btn" type="button" aria-label="Cerrar cuenta">&times;</button>
+      </div>
+
+      <div class="auth-modal-body">
+        <div id="authFormsView">
+          <div class="auth-tabs" role="tablist">
+            <button id="authTabLogin" class="auth-tab active" type="button" data-auth-tab="login">Entrar</button>
+            <button id="authTabRegister" class="auth-tab" type="button" data-auth-tab="register">Crear cuenta</button>
+          </div>
+
+          <form id="authLoginForm" class="auth-form">
+            <label class="auth-field">
+              <span>Correo</span>
+              <input id="authLoginEmail" type="email" autocomplete="username" required />
+            </label>
+            <label class="auth-field">
+              <span>Contraseña</span>
+              <input id="authLoginPassword" type="password" autocomplete="current-password" required />
+            </label>
+            <button id="authLoginBtn" class="btn btn-play btn-sm" type="submit">Entrar</button>
+            <div id="authLoginFeedback" class="auth-feedback hidden"></div>
+          </form>
+
+          <form id="authRegisterForm" class="auth-form hidden">
+            <label class="auth-field">
+              <span>Correo</span>
+              <input id="authRegisterEmail" type="email" autocomplete="username" required />
+            </label>
+            <label class="auth-field">
+              <span>Contraseña</span>
+              <input id="authRegisterPassword" type="password" autocomplete="new-password" minlength="6" required />
+            </label>
+            <label class="auth-field">
+              <span>Nombre visible (opcional)</span>
+              <input id="authRegisterName" type="text" maxlength="80" autocomplete="name" />
+            </label>
+            <button id="authRegisterBtn" class="btn btn-play btn-sm" type="submit">Crear cuenta</button>
+            <div id="authRegisterFeedback" class="auth-feedback hidden"></div>
+          </form>
+
+          <p class="auth-note">
+            Puedes seguir usando PelisStart sin cuenta. Al entrar, tus favoritos, historial y progreso
+            se guardan en la nube y te siguen entre dispositivos.
+            <strong>La cuenta empieza vacía:</strong> los datos de este navegador no se suben automáticamente.
+          </p>
+        </div>
+
+        <div id="authAccountView" class="auth-account hidden">
+          <div class="auth-account-head">
+            <span class="auth-avatar" id="authAvatar">?</span>
+            <div>
+              <strong id="authAccountName">Usuario</strong>
+              <p id="authAccountEmail" class="auth-account-email"></p>
+            </div>
+          </div>
+          <p class="auth-note">Sesión iniciada. Tus favoritos, historial y progreso se sincronizan en la nube.</p>
+          <button id="authLogoutBtn" class="btn btn-glass btn-sm" type="button">Cerrar sesión</button>
         </div>
       </div>
     </div>

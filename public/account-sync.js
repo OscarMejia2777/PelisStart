@@ -140,6 +140,24 @@ export async function accountSyncProgress(id, prog = {}, item = null, profileId 
   }
 }
 
+export async function accountRemoveHistory(mediaId, profileId = null) {
+  const userId = await getUserId();
+  if (!userId || !mediaId) return false;
+  const sb = await getAuthClient();
+  try {
+    let q = sb
+      .from('user_watch_history')
+      .delete()
+      .eq('user_id', userId)
+      .eq('media_id', clean(mediaId, 64));
+    if (profileId) q = q.eq('profile_id', profileId);
+    const { error } = await q;
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function accountSyncWatchedEpisodes(mediaId, keys = [], item = null, profileId = null) {
   const userId = await getUserId();
   if (!userId || !mediaId) return false;

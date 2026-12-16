@@ -841,6 +841,34 @@ a {
   stroke: var(--accent-2);
 }
 
+.card-remove-btn {
+  position: absolute;
+  bottom: 9px;
+  left: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease, background 0.15s ease, transform 0.15s ease;
+  z-index: 3;
+}
+
+.media-card:hover .card-remove-btn {
+  opacity: 1;
+}
+
+.card-remove-btn:hover {
+  transform: scale(1.1);
+  background: rgba(229, 9, 20, 0.85);
+}
+
 .card-body {
   padding: 11px 12px 13px;
   border-radius: 0 0 var(--radius) var(--radius);
@@ -1921,7 +1949,8 @@ a {
 
 /* ==================== Responsive ==================== */
 @media (hover: none) {
-  .card-fav-btn {
+  .card-fav-btn,
+  .card-remove-btn {
     opacity: 1;
   }
 }
@@ -2301,32 +2330,6 @@ a {
   border: 1px solid rgba(59, 130, 246, 0.3);
   padding: 2px 7px;
   border-radius: 999px;
-}
-
-.player-telemetry {
-  padding: 8px 18px;
-  background: rgba(16, 185, 129, 0.06);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 0.78rem;
-}
-
-.telemetry-pill {
-  color: #6ee7b7;
-  font-weight: 600;
-}
-
-.telemetry-text {
-  color: var(--text-muted);
-}
-
-.telemetry-time {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #cbd5e1;
 }
 
 .series-quick-nav {

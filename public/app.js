@@ -40,6 +40,7 @@ import {
   accountSyncFavorite,
   accountSyncHistory,
   accountSyncProgress,
+  accountRemoveHistory,
   accountSyncWatchedEpisodes,
   accountTrackWatchEvent,
   loadAccountData,
@@ -236,7 +237,6 @@ import {
     providerSelect: document.getElementById('providerSelect'),
     applyCustomBtn: document.getElementById('applyCustomBtn'),
     embedIframe: document.getElementById('embedIframe'),
-    playerTelemetry: document.getElementById('playerTelemetry'),
     playerBuffering: document.getElementById('playerBuffering'),
     braveTip: document.getElementById('braveTip'),
     braveTipClose: document.getElementById('braveTipClose'),
@@ -268,9 +268,6 @@ import {
     partyLiveCount: document.getElementById('partyLiveCount'),
     partyLiveChatBtn: document.getElementById('partyLiveChatBtn'),
     partyChatInline: document.getElementById('partyChatInline'),
-    telemetryState: document.getElementById('telemetryState'),
-    telemetrySource: document.getElementById('telemetrySource'),
-    telemetryTime: document.getElementById('telemetryTime'),
     seriesEpisodesPanel: document.getElementById('seriesEpisodesPanel'),
     seriesQuickNav: document.getElementById('seriesQuickNav'),
     prevEpBtn: document.getElementById('prevEpBtn'),
@@ -641,6 +638,19 @@ import {
     });
   }
 
+  function removeFromContinueWatching(id) {
+    if (!id) return;
+    state.history = state.history.filter((h) => h && h.id !== id);
+    delete state.progress[id];
+    saveJson(STORAGE_KEYS.history, state.history);
+    saveJson(STORAGE_KEYS.progress, state.progress);
+    if (state.auth?.user) {
+      accountRemoveHistory(id, state.activeProfile?.id || null).catch(() => {});
+    }
+    renderCatalog();
+    showToast('Eliminado de Seguir viendo');
+  }
+
   function progressMatchesEpisode(prog, season, episode, isSeries) {
     if (!prog) return false;
     if (!isSeries) return true;
@@ -902,7 +912,7 @@ import {
     return 'Catálogo';
   }
 
-  function createCardHtml(item, rankIdx = null) {
+  function createCardHtml(item, rankIdx = null, showRemove = false) {
     const isFav = state.favorites.has(item.id);
     const isSeries = item.type === 'serial';
     const savedProg = state.progress[item.id];
@@ -956,6 +966,11 @@ import {
               <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
             </svg>
           </button>
+          ${showRemove ? `<button type="button" class="card-remove-btn" data-remove-history="${escapeHtml(item.id)}" title="Quitar de Seguir viendo" aria-label="Quitar de Seguir viendo">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M6 6l12 12M18 6L6 18"/>
+            </svg>
+          </button>` : ''}
         </div>
         <div class="card-body">
           <h3 class="card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h3>
@@ -1006,6 +1021,17 @@ import {
     if (normType(type) !== 'movie') return false;
     const list = state.watchedEpisodes[id];
     return Array.isArray(list) && list.length > 0;
+  }
+
+  // La categoría Navidad combina el catálogo local con las películas del
+  // Calendario de Adviento (que tienen metadata completa pero no están en CATALOG).
+  function getNavidadItems() {
+    const base = CATALOG.filter((item) => (item.categories || []).includes('Navidad'));
+    const seen = new Set(base.map((i) => i.id));
+    const extras = ADVENT_CALENDAR
+      .filter((a) => a && a.id && !seen.has(a.id))
+      .map(({ day, ...rest }) => rest);
+    return [...base, ...extras];
   }
 
   function buildRecommendations(limit = 16) {
@@ -1063,7 +1089,7 @@ import {
 
       const continueItems = state.history.filter((h) => !isMediaCompleted(h?.id, h?.type));
       if (continueItems.length > 0) {
-        blocks.push(renderCarouselSection('Seguir viendo', continueItems, null, 'history'));
+        blocks.push(renderCarouselSection('Seguir viendo', continueItems, null, 'history', '', false, true));
       }
 
       const recommendations = buildRecommendations();
@@ -1110,7 +1136,7 @@ import {
                 </div>
               </div>
               <div class="media-grid">
-                ${liveItems.map(createCardHtml).join('')}
+                ${liveItems.map((item) => createCardHtml(item)).join('')}
               </div>
             </div>
           `);
@@ -1121,22 +1147,9 @@ import {
         return;
       }
 
-      if (state.sourceFilter !== 'local' && state.discoverItems.length > 0) {
-        const badge = state.discoverSources.join(' · ');
-        blocks.push(
-          renderCarouselSection(
-            'Tendencias en vivo',
-            sortItems(state.discoverItems.slice(0, 30)),
-            null,
-            'live-discover',
-            badge
-          )
-        );
-      }
-
       const rowCategories = CATEGORIES.filter((c) => c.id !== 'Todas');
       for (const cat of rowCategories) {
-        const items = sortItems(CATALOG.filter((item) => item.categories.includes(cat.id)));
+        const items = sortItems(cat.id === 'Navidad' ? getNavidadItems() : CATALOG.filter((item) => item.categories.includes(cat.id)));
         if (items.length > 0) {
           blocks.push(renderCarouselSection(cat.label, items, cat.id, cat.id));
         }
@@ -1169,7 +1182,7 @@ import {
                 </div>
               </div>
               <div class="media-grid">
-                ${items.map(createCardHtml).join('')}
+                ${items.map((item) => createCardHtml(item)).join('')}
               </div>
               ${renderPaginationBar(state.page, state.totalPages)}
             </div>
@@ -1220,6 +1233,17 @@ import {
 
     if (state.category !== 'Todas') {
       localPool = localPool.filter((i) => (i.categories || []).includes(state.category));
+    }
+
+    if (state.category === 'Navidad') {
+      const have = new Set(localPool.map((i) => i.id));
+      ADVENT_CALENDAR.forEach((a) => {
+        if (a && a.id && !have.has(a.id)) {
+          const { day, ...rest } = a;
+          localPool.push(rest);
+          have.add(a.id);
+        }
+      });
     }
 
     if (query) {
@@ -1287,9 +1311,11 @@ import {
       `;
     }
 
-    if (displayPool.length > 0) {
+    // Con búsqueda activa solo se muestran los resultados globales (multi-API);
+    // localPool se sigue calculando para deduplicar y el estado vacío.
+    if (displayPool.length > 0 && !query) {
       const countText =
-        !query && effectiveTotalPages > 1
+        effectiveTotalPages > 1
           ? `Página ${state.page} de ${effectiveTotalPages} · ${displayPool.length} título${displayPool.length === 1 ? '' : 's'}`
           : `${displayPool.length} título${displayPool.length === 1 ? '' : 's'}`;
       html += `
@@ -1301,9 +1327,9 @@ import {
             </div>
           </div>
           <div class="media-grid">
-            ${displayPool.map(createCardHtml).join('')}
+            ${displayPool.map((item) => createCardHtml(item)).join('')}
           </div>
-          ${!query ? renderPaginationBar(state.page, effectiveTotalPages) : ''}
+          ${renderPaginationBar(state.page, effectiveTotalPages)}
         </div>
       `;
     } else if (!query) {
@@ -1346,11 +1372,11 @@ import {
                 </div>
               </div>
               <div class="media-grid">
-                ${extraRemote.map(createCardHtml).join('')}
+                ${extraRemote.map((item) => createCardHtml(item)).join('')}
               </div>
             </div>
           `;
-        } else if (localPool.length === 0 && !directId) {
+        } else if (!directId) {
           html += `
             <div class="empty-state">
               <h3>No encontramos resultados para "${escapeHtml(query)}"</h3>
@@ -1413,7 +1439,7 @@ import {
     return `<div class="section-block"><div class="media-grid">${cards}</div></div>`;
   }
 
-  function renderCarouselSection(title, items, categoryLink, rowId, sourceBadge = '', ranked = false) {
+  function renderCarouselSection(title, items, categoryLink, rowId, sourceBadge = '', ranked = false, allowRemove = false) {
     const flakeSvg = `<svg class="carousel-snowflake" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>`;
     return `
       <div class="section-block">
@@ -1433,7 +1459,7 @@ import {
           </div>
         </div>
         <div class="media-row" data-row-id="${escapeHtml(rowId)}">
-          ${items.map((item, idx) => createCardHtml(item, ranked ? idx + 1 : null)).join('')}
+          ${items.map((item, idx) => createCardHtml(item, ranked ? idx + 1 : null, allowRemove)).join('')}
         </div>
       </div>
     `;
@@ -1963,9 +1989,6 @@ import {
     dom.modalRatingsRow.classList.add('hidden');
     dom.modalCredits.innerHTML = '';
     dom.modalCredits.classList.add('hidden');
-    dom.playerTelemetry.classList.add('hidden');
-    dom.telemetrySource.textContent = '';
-    dom.telemetryTime.textContent = '';
     dom.seriesEpisodesPanel.classList.add('hidden');
 
     const savedProg = state.progress[item.id];
@@ -2041,13 +2064,7 @@ import {
   /* ==================== PlayLatinSRC postMessage Listener ==================== */
   function handleMovieMasterMessage(data) {
     if (!state.modal.item) return;
-    if (data === 'mm:hello') {
-      dom.playerTelemetry.classList.remove('hidden');
-      dom.telemetryState.textContent = 'Reproductor listo';
-      return;
-    }
     if (data === 'mm:ended') {
-      dom.telemetryState.textContent = 'Finalizado';
       const dur = state.lastMmDuration || 0;
       if (dur > 0) savePlaybackProgress(state.modal.item.id, dur, dur);
       return;
@@ -2059,9 +2076,6 @@ import {
       state.lastMmDuration = dur;
       state.lastPlaybackTick = Date.now();
       state.lastPlaybackTime = cur;
-      dom.playerTelemetry.classList.remove('hidden');
-      dom.telemetryState.textContent = 'Reproduciendo';
-      dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
       const nowTs = Date.now();
       if (nowTs - (state.lastProgressSaveAt || 0) >= 3000) {
         state.lastProgressSaveAt = nowTs;
@@ -2095,33 +2109,25 @@ import {
     if (typeof msgType !== 'string' || !msgType.startsWith('playlatinsrc:')) return;
     if (!state.modal.item) return;
 
-    dom.playerTelemetry.classList.remove('hidden');
-
     if (msgType === 'playlatinsrc:ready') {
-      dom.telemetryState.textContent = 'Reproductor listo';
       flushPendingAutoSeek();
     } else if (msgType === 'playlatinsrc:play') {
-      dom.telemetryState.textContent = 'Reproduciendo';
       state.lastPlaybackPlaying = true;
       partyBroadcastPlayback('play');
       partyBroadcastTick(true);
       flushPendingAutoSeek();
     } else if (msgType === 'playlatinsrc:pause') {
-      dom.telemetryState.textContent = 'En pausa';
       state.lastPlaybackPlaying = false;
       partyBroadcastPlayback('pause');
     } else if (msgType === 'playlatinsrc:sourceused') {
       const srcLabel = event.data.source || event.data.server || event.data.version || '';
-      if (srcLabel) {
-        dom.telemetrySource.textContent = `Fuente: ${srcLabel}`;
-        if (state.modal.item) {
-          trackEvent('provider_use', {
-            media_id: state.modal.item.id,
-            media_type: state.modal.item.type === 'serial' ? 'serial' : 'movie',
-            title: state.modal.item.title || state.modal.item.id,
-            provider: String(srcLabel).slice(0, 48),
-          });
-        }
+      if (srcLabel && state.modal.item) {
+        trackEvent('provider_use', {
+          media_id: state.modal.item.id,
+          media_type: state.modal.item.type === 'serial' ? 'serial' : 'movie',
+          title: state.modal.item.title || state.modal.item.id,
+          provider: String(srcLabel).slice(0, 48),
+        });
       }
     } else if (msgType === 'playlatinsrc:timeupdate') {
       const cur = Number(event.data.currentTime ?? event.data.time ?? 0);
@@ -2131,7 +2137,6 @@ import {
         const timeJump = cur - prevPlaybackTime;
         state.lastPlaybackTick = Date.now();
         state.lastPlaybackTime = cur;
-        dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
         partyBroadcastTick();
         // Detecta seeks manuales (salto brusco) y los retransmite al instante
         if (Math.abs(timeJump) > 2.5) {
@@ -2147,7 +2152,6 @@ import {
         }
       }
     } else if (msgType === 'playlatinsrc:error') {
-      dom.telemetryState.textContent = 'Error en fuente actual — prueba otro servidor';
       if (state.modal.item) {
         trackEvent('provider_error', {
           media_id: state.modal.item.id,
@@ -3025,8 +3029,6 @@ import {
     const time = Math.max(0, Math.floor(Number(pending.time) || 0));
     if (time <= 0) return;
     sendPlayerCommand('seek', [time]);
-    dom.telemetryState.textContent = `Reanudando desde ${formatSeconds(time)}...`;
-    dom.playerTelemetry.classList.remove('hidden');
   }
 
   function applyPartyPlaybackState(payload) {
@@ -3411,6 +3413,13 @@ import {
         return;
       }
 
+      const removeBtn = e.target.closest('[data-remove-history]');
+      if (removeBtn) {
+        e.stopPropagation();
+        removeFromContinueWatching(removeBtn.dataset.removeHistory);
+        return;
+      }
+
       const seeAll = e.target.closest('[data-see-all]');
       if (seeAll) {
         state.category = seeAll.dataset.seeAll;
@@ -3524,8 +3533,6 @@ import {
         return;
       }
       sendPlayerCommand('seek', [saved.time]);
-      dom.telemetryState.textContent = `Saltando a ${formatSeconds(saved.time)}...`;
-      dom.playerTelemetry.classList.remove('hidden');
     });
 
     dom.embedApiSelect.addEventListener('change', () => {

@@ -50,7 +50,7 @@ function saveJson(key: string, value: unknown) {
 }
 
 export function buildEmbedUrl(modal: ModalState): string {
-  const { item, mode, embedApi, lang, season, episode, episodeSelected, provider, trailerYt } = modal;
+  const { item, mode, embedApi, lang, season, episode, episodeSelected, provider, tmdbId, trailerYt } = modal;
   if (!item) return '';
 
   if (mode === 'trailer' && trailerYt) {
@@ -71,6 +71,50 @@ export function buildEmbedUrl(modal: ModalState): string {
     return isSeries
       ? `https://embed69.org/f/${encodeURIComponent(imdbOrId)}-${s}x${epPad}`
       : `https://embed69.org/f/${encodeURIComponent(imdbOrId)}`;
+  }
+
+  if (embedApi === 'bingeapi') {
+    return isSeries
+      ? `https://bingeapi.st/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?color=e50914`
+      : `https://bingeapi.st/embed/movie/${encodeURIComponent(imdbOrId)}?color=e50914`;
+  }
+
+  if (embedApi === 'embedmaster') {
+    return isSeries
+      ? `https://embedmaster.link/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?autoplay=on`
+      : `https://embedmaster.link/movie/${encodeURIComponent(imdbOrId)}?autoplay=on`;
+  }
+
+  if (embedApi === 'vidsrc') {
+    return isSeries
+      ? `https://vidsrc.sh/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}`
+      : `https://vidsrc.sh/embed/movie/${encodeURIComponent(imdbOrId)}`;
+  }
+
+  if (embedApi === 'vidfast') {
+    return isSeries
+      ? `https://player.vidfast.vc/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?autoPlay=true`
+      : `https://player.vidfast.vc/movie/${encodeURIComponent(imdbOrId)}?autoPlay=true`;
+  }
+
+  if (embedApi === 'vidcore') {
+    return isSeries
+      ? `https://vidcore.io/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}`
+      : `https://vidcore.io/movie/${encodeURIComponent(imdbOrId)}`;
+  }
+
+  if (embedApi === 'vidlink') {
+    const vidTmdb = tmdbId || item.tmdbId || '';
+    if (!vidTmdb) return '';
+    return isSeries
+      ? `https://vidlink.pro/tv/${encodeURIComponent(vidTmdb)}/${s}/${e}`
+      : `https://vidlink.pro/movie/${encodeURIComponent(vidTmdb)}`;
+  }
+
+  if (embedApi === '2embed') {
+    return isSeries
+      ? `https://www.2embed.cc/embedtv/${encodeURIComponent(imdbOrId)}&s=${s}&e=${e}`
+      : `https://www.2embed.cc/embed/${encodeURIComponent(imdbOrId)}`;
   }
 
   const params = new URLSearchParams();

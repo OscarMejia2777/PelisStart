@@ -76,7 +76,16 @@ export interface MetaInfo {
   sources?: string[];
 }
 
-export type EmbedApi = 'playlatinsrc' | 'embed69';
+export type EmbedApi =
+  | 'playlatinsrc'
+  | 'embed69'
+  | 'bingeapi'
+  | 'embedmaster'
+  | 'vidsrc'
+  | 'vidfast'
+  | 'vidcore'
+  | 'vidlink'
+  | '2embed';
 export type PlayerMode = 'standard' | 'download' | 'trailer';
 export type Section = 'all' | 'movie' | 'serial' | 'discover' | 'favorites' | 'downloads';
 export type SortMode = 'featured' | 'year_desc' | 'rating_desc' | 'title_asc';

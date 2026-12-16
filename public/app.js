@@ -92,6 +92,21 @@ import {
 
   const DEVICE_DATA_TS_KEY = 'pelisstart_data_ts_v1';
   const PLAYBACK_ACTIVE_KEY = 'pelisstart_playback_active_v1';
+  const EMBED_APIS = new Set([
+    'playlatinsrc',
+    'embed69',
+    'moviemaster',
+    'facilitoplay',
+    'unlimplay',
+    'bingeapi',
+    'embedmaster',
+    'vidsrc',
+    'vidfast',
+    'vidcore',
+    'vidlink',
+    '2embed',
+  ]);
+  const validEmbedApi = (v) => (EMBED_APIS.has(v) ? v : 'playlatinsrc');
   const SYNC_STORAGE_KEYS = new Set([
     STORAGE_KEYS.favorites,
     STORAGE_KEYS.history,
@@ -149,7 +164,7 @@ import {
     modal: {
       item: null,
       mode: 'standard', // 'standard' | 'download' | 'trailer'
-      embedApi: 'playlatinsrc', // 'playlatinsrc' | 'embed69'
+      embedApi: 'playlatinsrc', // ver EMBED_APIS
       lang: 'latino',
       season: 1,
       episode: 1,
@@ -730,7 +745,7 @@ import {
     const duration = Number.isFinite(overrides.duration) ? overrides.duration : fallbackDuration;
     const session = {
       item: buildPlaybackItemSnapshot(item),
-      embedApi: state.modal.embedApi === 'embed69' ? 'embed69' : 'playlatinsrc',
+      embedApi: validEmbedApi(state.modal.embedApi),
       lang: state.modal.lang || state.defaultLang || '',
       provider: state.modal.provider ?? state.defaultProvider ?? '',
       season,
@@ -1591,6 +1606,68 @@ import {
         : `https://embed69.org/f/${encodeURIComponent(imdbOrId)}`;
     }
 
+    if (embedApi === 'moviemaster' || embedApi === 'facilitoplay') {
+      const mmTmdb = tmdbId || item.tmdbId || '';
+      if (!mmTmdb) return '';
+      return embedApi === 'moviemaster'
+        ? isSeries
+          ? `https://api.moviemaster.lat/e/tv/${encodeURIComponent(mmTmdb)}/${s}/${e}`
+          : `https://api.moviemaster.lat/e/movie/${encodeURIComponent(mmTmdb)}`
+        : isSeries
+          ? `https://facilitoplay.com/e/serie/${encodeURIComponent(mmTmdb)}/${s}/${e}`
+          : `https://facilitoplay.com/e/pelicula/${encodeURIComponent(mmTmdb)}`;
+    }
+
+    if (embedApi === 'unlimplay') {
+      return isSeries
+        ? `https://unlimplay.com/f/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}`
+        : `https://unlimplay.com/f/embed/movie/${encodeURIComponent(imdbOrId)}`;
+    }
+
+    if (embedApi === 'bingeapi') {
+      return isSeries
+        ? `https://bingeapi.st/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?color=e50914`
+        : `https://bingeapi.st/embed/movie/${encodeURIComponent(imdbOrId)}?color=e50914`;
+    }
+
+    if (embedApi === 'embedmaster') {
+      return isSeries
+        ? `https://embedmaster.link/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?autoplay=on`
+        : `https://embedmaster.link/movie/${encodeURIComponent(imdbOrId)}?autoplay=on`;
+    }
+
+    if (embedApi === 'vidsrc') {
+      return isSeries
+        ? `https://vidsrc.sh/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}`
+        : `https://vidsrc.sh/embed/movie/${encodeURIComponent(imdbOrId)}`;
+    }
+
+    if (embedApi === 'vidfast') {
+      return isSeries
+        ? `https://player.vidfast.vc/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?autoPlay=true`
+        : `https://player.vidfast.vc/movie/${encodeURIComponent(imdbOrId)}?autoPlay=true`;
+    }
+
+    if (embedApi === 'vidcore') {
+      return isSeries
+        ? `https://vidcore.io/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}`
+        : `https://vidcore.io/movie/${encodeURIComponent(imdbOrId)}`;
+    }
+
+    if (embedApi === 'vidlink') {
+      const vidTmdb = tmdbId || item.tmdbId || '';
+      if (!vidTmdb) return '';
+      return isSeries
+        ? `https://vidlink.pro/tv/${encodeURIComponent(vidTmdb)}/${s}/${e}`
+        : `https://vidlink.pro/movie/${encodeURIComponent(vidTmdb)}`;
+    }
+
+    if (embedApi === '2embed') {
+      return isSeries
+        ? `https://www.2embed.cc/embedtv/${encodeURIComponent(imdbOrId)}&s=${s}&e=${e}`
+        : `https://www.2embed.cc/embed/${encodeURIComponent(imdbOrId)}`;
+    }
+
     const params = new URLSearchParams();
     if (lang) params.set('lang', lang);
 
@@ -1652,12 +1729,14 @@ import {
       dom.embedIframe.style.minHeight = '';
     }
     const url = buildEmbedUrl();
-    // Embed69 rechaza reproducir dentro de iframes con sandbox; solo lo aplicamos a PlayLatinSRC
-    if (state.modal.embedApi === 'embed69') {
-      dom.embedIframe.removeAttribute('sandbox');
-    } else {
-      // Sandbox anti-anuncios estricto (estilo Brave): bloquea window.open, popups y redirecciones del marco principal
+    // Sandbox anti-anuncios estricto (estilo Brave): bloquea window.open, popups y redirecciones
+    // del marco principal. Solo se aplica a PlayLatinSRC: el resto de providers (Embed69,
+    // EmbedMaster, BingeAPI, VidSrc, VidFast, VidCore, VidLink, 2Embed) usan popups o
+    // window.open para cambiar de servidor o cargar el video y se romperían con sandbox.
+    if (state.modal.embedApi === 'playlatinsrc') {
       dom.embedIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+    } else {
+      dom.embedIframe.removeAttribute('sandbox');
     }
     dom.embedIframe.src = url;
   }
@@ -1671,7 +1750,7 @@ import {
 
       if (meta.tmdbId) {
         state.modal.tmdbId = meta.tmdbId;
-        if (state.modal.embedApi === 'vidlink') refreshIframe();
+        if (['vidlink', 'moviemaster', 'facilitoplay'].includes(state.modal.embedApi)) refreshIframe();
       }
 
       // Keep Spanish curated title/synopsis if item is from our local Spanish catalog unless TMDB provided Spanish
@@ -1849,7 +1928,7 @@ import {
     state.lastPlaybackTick = 0;
     state.lastPlaybackPlaying = true;
     state.modal.mode = 'standard';
-    state.modal.embedApi = restoreSession?.embedApi === 'embed69' ? 'embed69' : 'playlatinsrc';
+    state.modal.embedApi = validEmbedApi(restoreSession?.embedApi);
     state.modal.lang = restoreSession?.lang || state.defaultLang;
     state.modal.provider = restoreSession ? restoreSession.provider ?? state.defaultProvider : state.defaultProvider;
     state.modal.season = savedSeason;

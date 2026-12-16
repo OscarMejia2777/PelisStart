@@ -65,9 +65,51 @@ function isDownloadUrl(url?: string): boolean {
   return DOWNLOAD_DOMAINS.some((d) => u.includes(d));
 }
 
+const EMBED_API_OPTIONS: { value: EmbedApi; label: string }[] = [
+  { value: 'playlatinsrc', label: 'PlayLatinSRC' },
+  { value: 'embed69', label: 'Embed69' },
+  { value: 'bingeapi', label: 'BingeAPI' },
+  { value: 'embedmaster', label: 'EmbedMaster' },
+  { value: 'vidsrc', label: 'VidSrc' },
+  { value: 'vidfast', label: 'VidFast' },
+  { value: 'vidcore', label: 'VidCore' },
+  { value: 'vidlink', label: 'VidLink' },
+  { value: '2embed', label: '2Embed' },
+];
+
+const EMBED_API_LABELS: Record<EmbedApi, string> = Object.fromEntries(
+  EMBED_API_OPTIONS.map((o) => [o.value, o.label])
+) as Record<EmbedApi, string>;
+
+const EMBED_BASE_DOMAINS = [
+  'playlatinsrc.co',
+  'embed69.org',
+  'bingeapi.st',
+  'bingeapi.com',
+  'embedmaster.link',
+  'embedmaster.com',
+  'vidsrc.sh',
+  'vidsrc.',
+  'player.vidfast.vc',
+  'vidfast.vc',
+  'vidcore.io',
+  'vidlink.pro',
+  '2embed.cc',
+  '2embed.skin',
+];
+
+function isEmbedBaseUrl(url: string): boolean {
+  const u = url.toLowerCase();
+  return EMBED_BASE_DOMAINS.some((d) => u.includes(d));
+}
+
 const ADBLOCK_INJECTED_JS = `
 (function() {
   try {
+    // Este script anti-ads solo aplica a los embeds propios de PlayLatinSRC/Embed69;
+    // los demás providers gestionan su propio player y no deben ser modificados.
+    var __host = window.location.hostname || '';
+    if (__host.indexOf('playlatinsrc.co') === -1 && __host.indexOf('embed69.org') === -1) return;
     function isDownloadPath() {
       return (window.location.href || '').indexOf('/download/') !== -1;
     }
@@ -858,8 +900,7 @@ export function PlayerModal({ onPlayOffline }: Props = {}) {
                   // En Modo Descargas: si se intenta abrir cualquier servidor externo o enlace de descarga
                   if (modal.mode === 'download') {
                     const isInternal =
-                      url.includes('playlatinsrc.co') ||
-                      url.includes('embed69.org') ||
+                      isEmbedBaseUrl(url) ||
                       url.includes('cloudflare.com') ||
                       url.includes('challenges.cloudflare.com');
 
@@ -880,8 +921,7 @@ export function PlayerModal({ onPlayOffline }: Props = {}) {
 
                   // 3. Whitelist estricta de dominios autorizados de video
                   const isAllowedHost =
-                    url.includes('playlatinsrc.co') ||
-                    url.includes('embed69.org') ||
+                    isEmbedBaseUrl(url) ||
                     url.includes('youtube.com') ||
                     url.includes('googlevideo.com') ||
                     url.includes('ytimg.com') ||
@@ -906,7 +946,7 @@ export function PlayerModal({ onPlayOffline }: Props = {}) {
 
                   // Si el usuario hizo clic en un enlace y este intenta navegar fuera del reproductor base, bloquear:
                   if (request.navigationType === 'click') {
-                    const isBaseEmbed = url.includes('playlatinsrc.co') || url.includes('embed69.org');
+                    const isBaseEmbed = isEmbedBaseUrl(url);
                     if (!isBaseEmbed) {
                       return false;
                     }
@@ -1180,7 +1220,7 @@ export function PlayerModal({ onPlayOffline }: Props = {}) {
                 ⚙️ Opciones del Reproductor y Servidores {showSettings ? '▲' : '▼'}
               </Text>
               <Text style={styles.settingsToggleSub}>
-                {modal.embedApi === 'playlatinsrc' ? 'PlayLatinSRC' : 'Embed69'}
+                {EMBED_API_LABELS[modal.embedApi] || modal.embedApi}
                 {modal.provider ? ` · ${modal.provider}` : ' · Automático'}
               </Text>
             </Pressable>
@@ -1189,17 +1229,16 @@ export function PlayerModal({ onPlayOffline }: Props = {}) {
               <View style={styles.controls}>
                 <View style={styles.controlGroup}>
                   <Text style={styles.controlLabel}>API Reproductor:</Text>
-                  <SegmentedControl<EmbedApi>
-                    value={modal.embedApi}
-                    onChange={(v) => {
-                      patchModal({ embedApi: v, mode: modal.mode === 'download' || modal.mode === 'trailer' ? 'standard' : modal.mode });
-                      refresh();
-                    }}
-                    options={[
-                      { value: 'playlatinsrc', label: 'PlayLatinSRC' },
-                      { value: 'embed69', label: 'Embed69' },
-                    ]}
-                  />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled={true}>
+                    <SegmentedControl<EmbedApi>
+                      value={modal.embedApi}
+                      onChange={(v) => {
+                        patchModal({ embedApi: v, mode: modal.mode === 'download' || modal.mode === 'trailer' ? 'standard' : modal.mode });
+                        refresh();
+                      }}
+                      options={EMBED_API_OPTIONS}
+                    />
+                  </ScrollView>
                 </View>
 
                 {showModeGroup ? (

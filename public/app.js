@@ -99,6 +99,7 @@ import {
     'moviemaster',
     'facilitoplay',
     'unlimplay',
+    'superembed',
     'bingeapi',
     'embedmaster',
     'vidsrc',
@@ -1662,6 +1663,15 @@ import {
         : `https://unlimplay.com/f/embed/movie/${encodeURIComponent(imdbOrId)}`;
     }
 
+    if (embedApi === 'superembed') {
+      const seParams = new URLSearchParams({ video_id: imdbOrId });
+      if (isSeries) {
+        seParams.set('s', s);
+        seParams.set('e', e);
+      }
+      return `https://multiembed.mov/?${seParams.toString()}`;
+    }
+
     if (embedApi === 'bingeapi') {
       return isSeries
         ? `https://bingeapi.st/embed/tv/${encodeURIComponent(imdbOrId)}/${s}/${e}?color=e50914`
@@ -1762,6 +1772,12 @@ import {
     dom.modalFavBtn.querySelector('span').textContent = isFav ? 'En Mi Lista' : 'Guardar';
   }
 
+  function modalNeedsTmdb() {
+    const m = state.modal;
+    return ['moviemaster', 'facilitoplay', 'vidlink'].includes(m.embedApi)
+      && !(m.tmdbId || m.item?.tmdbId);
+  }
+
   function refreshIframe() {
     if (state.modal.mode !== 'download') {
       dom.embedIframe.style.minHeight = '';
@@ -1788,7 +1804,13 @@ import {
 
       if (meta.tmdbId) {
         state.modal.tmdbId = meta.tmdbId;
-        if (['vidlink', 'moviemaster', 'facilitoplay'].includes(state.modal.embedApi)) refreshIframe();
+        state.modal.tmdbPending = false;
+        // Si ya cargó el fallback Embed69 (meta tardó >4s), NO recargar el iframe
+        // a mitad de reproducción: eso causaba pantalla negra / congelones.
+        if (!state.modal.tmdbFallback
+          && ['vidlink', 'moviemaster', 'facilitoplay'].includes(state.modal.embedApi)) {
+          refreshIframe();
+        }
       }
 
       // Keep Spanish curated title/synopsis if item is from our local Spanish catalog unless TMDB provided Spanish
@@ -2017,7 +2039,25 @@ import {
 
     syncModalFavBtn();
     syncModalControls();
-    refreshIframe();
+    if (modalNeedsTmdb()) {
+      // Esperar el TMDB id de /api/meta antes de cargar el iframe: evita la doble
+      // carga (fallback Embed69 -> provider real) que dejaba el player "trabado".
+      state.modal.tmdbPending = true;
+      state.modal.tmdbFallback = false;
+      dom.embedIframe.src = 'about:blank';
+      const pendingItem = item;
+      setTimeout(() => {
+        if (state.modal.item === pendingItem && state.modal.tmdbPending) {
+          state.modal.tmdbPending = false;
+          state.modal.tmdbFallback = true;
+          refreshIframe();
+        }
+      }, 4000);
+    } else {
+      state.modal.tmdbPending = false;
+      state.modal.tmdbFallback = false;
+      refreshIframe();
+    }
     state.pendingAutoSeek = null;
     if (restoreSession && state.modal.embedApi === 'playlatinsrc') {
       const seekTime = Math.max(0, Math.floor(Number(restoreSession.time) || 0));
@@ -2037,6 +2077,7 @@ import {
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    window.__snowfall?.pause?.();
     syncPartyBtn();
     syncPartyLiveBar();
     syncPartyMediaHeartbeat();
@@ -2046,6 +2087,7 @@ import {
     dom.playerModal.classList.add('hidden');
     dom.embedIframe.src = 'about:blank';
     document.body.style.overflow = '';
+    window.__snowfall?.resume?.();
     state.modal.item = null;
     state.pendingAutoSeek = null;
     clearPlaybackSession();
@@ -3537,6 +3579,9 @@ import {
 
     dom.embedApiSelect.addEventListener('change', () => {
       state.modal.embedApi = dom.embedApiSelect.value;
+      if (state.modal.tmdbPending && !modalNeedsTmdb()) {
+        state.modal.tmdbPending = false;
+      }
       if (state.modal.mode === 'download' || state.modal.mode === 'trailer') {
         state.modal.mode = 'standard';
       }
@@ -4936,8 +4981,32 @@ import {
     redimensionar();
 
     let lastTime = performance.now();
+    let snowPaused = false;
+    let snowRafId = 0;
+
+    function pauseSnow() {
+      snowPaused = true;
+      if (snowRafId) {
+        cancelAnimationFrame(snowRafId);
+        snowRafId = 0;
+      }
+    }
+
+    function resumeSnow() {
+      if (!snowPaused) return;
+      snowPaused = false;
+      lastTime = performance.now();
+      snowRafId = requestAnimationFrame(animarNieve);
+    }
+
+    window.__snowfall = { pause: pauseSnow, resume: resumeSnow };
 
     function animarNieve(now) {
+      if (snowPaused) {
+        snowRafId = 0;
+        return;
+      }
+      snowRafId = requestAnimationFrame(animarNieve);
       const dt = Math.min(0.05, (now - lastTime) / 1000) * 60;
       lastTime = now;
 
@@ -4962,10 +5031,9 @@ import {
         }
 
         ctx.globalAlpha = 1;
-        requestAnimationFrame(animarNieve);
       }
 
-      requestAnimationFrame(animarNieve);
+      snowRafId = requestAnimationFrame(animarNieve);
     }
 
     async function loadTopPlayedFeed(shouldRender = true) {

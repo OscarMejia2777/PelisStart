@@ -5564,3 +5564,10 @@ a {
   }
 }
 
+/* ---------- Cinema mode: pausar animaciones decorativas durante la reproducción ---------- */
+body.player-open *,
+body.player-open *::before,
+body.player-open *::after {
+  animation-play-state: paused !important;
+}
+

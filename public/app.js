@@ -2076,6 +2076,7 @@ import {
 
     dom.playerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('player-open');
     window.__snowfall?.pause?.();
     syncPartyBtn();
     syncPartyLiveBar();
@@ -2086,6 +2087,7 @@ import {
     dom.playerModal.classList.add('hidden');
     dom.embedIframe.src = 'about:blank';
     document.body.style.overflow = '';
+    document.body.classList.remove('player-open');
     window.__snowfall?.resume?.();
     state.modal.item = null;
     state.pendingAutoSeek = null;

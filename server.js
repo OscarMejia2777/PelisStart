@@ -1399,10 +1399,28 @@ function serveStatic(reqUrl, res) {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
+    let stat = null;
+    try {
+      stat = fs.statSync(filePath);
+    } catch {
+      // stat es solo para ETag/Last-Modified; si falla seguimos sin ellos
+    }
+    const etag = stat ? `W/"${data.length}-${Math.floor(stat.mtimeMs)}"` : null;
+    if (etag && req.headers['if-none-match'] === etag) {
+      res.statusCode = 304;
+      sendCorsHeaders(res, {
+        'Cache-Control': 'no-cache',
+        'ETag': etag,
+      });
+      res.end();
+      return;
+    }
     res.statusCode = 200;
     sendCorsHeaders(res, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
+      ...(etag ? { 'ETag': etag } : {}),
+      ...(stat ? { 'Last-Modified': stat.mtime.toUTCString() } : {}),
     });
     res.end(data);
   });

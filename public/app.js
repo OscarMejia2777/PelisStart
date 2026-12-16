@@ -1794,11 +1794,41 @@ import {
     dom.embedIframe.src = url;
   }
 
+  const metaCache = new Map(); // `${type}:${id}` -> { meta, ts }
+  const metaInflight = new Set();
+  const META_CACHE_TTL = 10 * 60 * 1000;
+
+  function getCachedMeta(type, id) {
+    const hit = metaCache.get(`${type}:${id}`);
+    return hit && Date.now() - hit.ts < META_CACHE_TTL ? hit.meta : null;
+  }
+
+  // Precarga /api/meta al hacer hover sobre una card: cuando el usuario hace
+  // click, el TMDB id ya está listo y MovieMaster/FacilitoPlay/VidLink cargan
+  // el iframe sin esperar la respuesta de red.
+  function prefetchMeta(item) {
+    if (!item?.id) return;
+    const key = `${item.type}:${item.id}`;
+    if (getCachedMeta(item.type, item.id) || metaInflight.has(key)) return;
+    metaInflight.add(key);
+    fetch(`/api/meta?type=${encodeURIComponent(item.type)}&id=${encodeURIComponent(item.id)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.meta) metaCache.set(key, { meta: d.meta, ts: Date.now() });
+      })
+      .catch(() => {})
+      .finally(() => metaInflight.delete(key));
+  }
+
   async function enrichModalMeta(item) {
     try {
-      const res = await fetch(`/api/meta?type=${encodeURIComponent(item.type)}&id=${encodeURIComponent(item.id)}`);
-      const data = await res.json();
-      const meta = data?.meta;
+      let meta = getCachedMeta(item.type, item.id);
+      if (!meta) {
+        const res = await fetch(`/api/meta?type=${encodeURIComponent(item.type)}&id=${encodeURIComponent(item.id)}`);
+        const data = await res.json();
+        meta = data?.meta;
+        if (meta) metaCache.set(`${item.type}:${item.id}`, { meta, ts: Date.now() });
+      }
       if (!meta || !state.modal.item || state.modal.item.id !== item.id) return;
 
       if (meta.tmdbId) {
@@ -3530,6 +3560,15 @@ import {
           openPlayer(item);
         }
       }
+    });
+
+    // Precarga de metadatos al pasar el cursor sobre una card (hover)
+    dom.catalogContainer.addEventListener('pointerover', (e) => {
+      const card = e.target.closest('[data-open-id]');
+      if (!card) return;
+      const id = card.dataset.openId;
+      const item = findItemById(id) || state.history.find((h) => h.id === id);
+      if (item) prefetchMeta(item);
     });
 
     dom.catalogContainer.addEventListener('submit', (e) => {

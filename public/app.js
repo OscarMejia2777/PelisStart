@@ -4990,6 +4990,7 @@ import {
         cancelAnimationFrame(snowRafId);
         snowRafId = 0;
       }
+      ctx.clearRect(0, 0, ancho, alto);
     }
 
     function resumeSnow() {

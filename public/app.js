@@ -238,7 +238,6 @@ import {
     providerSelect: document.getElementById('providerSelect'),
     applyCustomBtn: document.getElementById('applyCustomBtn'),
     embedIframe: document.getElementById('embedIframe'),
-    playerBuffering: document.getElementById('playerBuffering'),
     braveTip: document.getElementById('braveTip'),
     braveTipClose: document.getElementById('braveTipClose'),
 
@@ -5623,7 +5622,6 @@ import {
       }
       checkAppVersion();
       startPlaybackHeartbeat();
-      startBufferingWatch();
     }
 
     // Watch-time heartbeat: ~1 evento cada 30s mientras el video realmente avanza.
@@ -5641,17 +5639,6 @@ import {
           meta: { season: state.modal.season || 1, episode: state.modal.episode || 1 },
         }, `hb:${item.id}:${bucket}`);
       }, 30000);
-    }
-
-    function startBufferingWatch() {
-      setInterval(() => {
-        const open = dom.playerModal && !dom.playerModal.classList.contains('hidden') && state.modal?.item;
-        const stalled = Boolean(open)
-          && state.lastPlaybackPlaying !== false
-          && Number(state.lastPlaybackTime) > 0
-          && Date.now() - (state.lastPlaybackTick || 0) > 3500;
-        if (dom.playerBuffering) dom.playerBuffering.classList.toggle('hidden', !stalled);
-      }, 1500);
     }
 
     init();

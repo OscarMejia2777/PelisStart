@@ -106,7 +106,7 @@ import {
     'vidlink',
     '2embed',
   ]);
-  const validEmbedApi = (v) => (EMBED_APIS.has(v) ? v : 'playlatinsrc');
+  const validEmbedApi = (v) => (EMBED_APIS.has(v) ? v : 'moviemaster');
   const SYNC_STORAGE_KEYS = new Set([
     STORAGE_KEYS.favorites,
     STORAGE_KEYS.history,
@@ -148,6 +148,7 @@ import {
     heroItems: CATALOG.filter((item) => item.featured),
     lastPlaybackTick: 0,
     lastPlaybackTime: 0,
+    lastMmDuration: 0,
     lastPlaybackPlaying: true,
     heroIndex: 0,
     heroTimer: null,
@@ -164,7 +165,7 @@ import {
     modal: {
       item: null,
       mode: 'standard', // 'standard' | 'download' | 'trailer'
-      embedApi: 'playlatinsrc', // ver EMBED_APIS
+      embedApi: 'moviemaster', // ver EMBED_APIS
       lang: 'latino',
       season: 1,
       episode: 1,
@@ -1608,14 +1609,25 @@ import {
 
     if (embedApi === 'moviemaster' || embedApi === 'facilitoplay') {
       const mmTmdb = tmdbId || item.tmdbId || '';
-      if (!mmTmdb) return '';
-      return embedApi === 'moviemaster'
-        ? isSeries
+      if (!mmTmdb) {
+        // Sin TMDB id el provider no puede resolver el título: cae a Embed69 como respaldo
+        const epPad = String(e).padStart(2, '0');
+        return isSeries
+          ? `https://embed69.org/f/${encodeURIComponent(imdbOrId)}-${s}x${epPad}`
+          : `https://embed69.org/f/${encodeURIComponent(imdbOrId)}`;
+      }
+      if (embedApi === 'moviemaster') {
+        const mmLangMap = { latino: 'LAT', castellano: 'ESP', subtitulado: 'SUB' };
+        const mmParams = new URLSearchParams({ color: 'e50914', autoplay: '1' });
+        if (mmLangMap[lang]) mmParams.set('lang', mmLangMap[lang]);
+        const mmBase = isSeries
           ? `https://api.moviemaster.lat/e/tv/${encodeURIComponent(mmTmdb)}/${s}/${e}`
-          : `https://api.moviemaster.lat/e/movie/${encodeURIComponent(mmTmdb)}`
-        : isSeries
-          ? `https://facilitoplay.com/e/serie/${encodeURIComponent(mmTmdb)}/${s}/${e}`
-          : `https://facilitoplay.com/e/pelicula/${encodeURIComponent(mmTmdb)}`;
+          : `https://api.moviemaster.lat/e/movie/${encodeURIComponent(mmTmdb)}`;
+        return `${mmBase}?${mmParams.toString()}`;
+      }
+      return isSeries
+        ? `https://facilitoplay.com/e/serie/${encodeURIComponent(mmTmdb)}/${s}/${e}`
+        : `https://facilitoplay.com/e/pelicula/${encodeURIComponent(mmTmdb)}`;
     }
 
     if (embedApi === 'unlimplay') {
@@ -1928,7 +1940,7 @@ import {
     state.lastPlaybackTick = 0;
     state.lastPlaybackPlaying = true;
     state.modal.mode = 'standard';
-    state.modal.embedApi = validEmbedApi(restoreSession?.embedApi);
+    state.modal.embedApi = 'moviemaster';
     state.modal.lang = restoreSession?.lang || state.defaultLang;
     state.modal.provider = restoreSession ? restoreSession.provider ?? state.defaultProvider : state.defaultProvider;
     state.modal.season = savedSeason;
@@ -2027,8 +2039,51 @@ import {
   }
 
   /* ==================== PlayLatinSRC postMessage Listener ==================== */
+  function handleMovieMasterMessage(data) {
+    if (!state.modal.item) return;
+    if (data === 'mm:hello') {
+      dom.playerTelemetry.classList.remove('hidden');
+      dom.telemetryState.textContent = 'Reproductor listo';
+      return;
+    }
+    if (data === 'mm:ended') {
+      dom.telemetryState.textContent = 'Finalizado';
+      const dur = state.lastMmDuration || 0;
+      if (dur > 0) savePlaybackProgress(state.modal.item.id, dur, dur);
+      return;
+    }
+    if (data && typeof data === 'object' && data.type === 'mm:time') {
+      const cur = Number(data.currentTime || 0);
+      const dur = Number(data.duration || 0);
+      if (cur <= 0) return;
+      state.lastMmDuration = dur;
+      state.lastPlaybackTick = Date.now();
+      state.lastPlaybackTime = cur;
+      dom.playerTelemetry.classList.remove('hidden');
+      dom.telemetryState.textContent = 'Reproduciendo';
+      dom.telemetryTime.textContent = dur > 0 ? `${formatSeconds(cur)} / ${formatSeconds(dur)}` : formatSeconds(cur);
+      const nowTs = Date.now();
+      if (nowTs - (state.lastProgressSaveAt || 0) >= 3000) {
+        state.lastProgressSaveAt = nowTs;
+        savePlaybackProgress(state.modal.item.id, cur, dur);
+        if (nowTs - (state.lastPlaybackSessionSavedAt || 0) >= 2000) {
+          savePlaybackSession({ time: cur, duration: dur });
+        }
+      }
+    }
+  }
+
   function handlePlayerMessage(event) {
-    if (!event.data || typeof event.data !== 'object') return;
+    const raw = event.data;
+    const isMmEvent =
+      raw === 'mm:hello' ||
+      raw === 'mm:ended' ||
+      (raw && typeof raw === 'object' && typeof raw.type === 'string' && raw.type.indexOf('mm:') === 0);
+    if (isMmEvent) {
+      handleMovieMasterMessage(raw);
+      return;
+    }
+    if (!raw || typeof raw !== 'object') return;
 
     // Auto-resize download embed iframe if PlayLatinSRC sends height
     if (event.data.playlatinsrcDlEmbed && event.data.height && state.modal.mode === 'download') {
@@ -3464,6 +3519,10 @@ import {
       if (!saved?.time || !dom.embedIframe.contentWindow) return;
       const isSeries = state.modal.item.type === 'serial';
       if (!progressMatchesEpisode(saved, Number(state.modal.season) || 1, Number(state.modal.episode) || 1, isSeries)) return;
+      if (state.modal.embedApi !== 'playlatinsrc') {
+        showToast('Este reproductor no permite reanudar desde un punto exacto.');
+        return;
+      }
       sendPlayerCommand('seek', [saved.time]);
       dom.telemetryState.textContent = `Saltando a ${formatSeconds(saved.time)}...`;
       dom.playerTelemetry.classList.remove('hidden');
